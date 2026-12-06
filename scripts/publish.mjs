@@ -35,7 +35,7 @@ const q = (s) => JSON.stringify(String(s)); // YAML-safe string
 function existingArticles() {
   return fs.readdirSync(ART_DIR).filter((f) => f.endsWith('.md')).map((f) => {
     const a = parseArticle(fs.readFileSync(path.join(ART_DIR, f), 'utf8'));
-    return { id: f.replace(/\.md$/, ''), title: a?.fm.title, keyword: a?.fm.keyword, category: a?.fm.category };
+    return { id: f.replace(/\.md$/, ''), title: a?.fm.title, keyword: a?.fm.keyword, category: a?.fm.category, tags: (() => { try { return JSON.parse(a?.fm.tags || '[]'); } catch { return []; } })() };
   });
 }
 function loadState() { try { return JSON.parse(fs.readFileSync(STATE, 'utf8')); } catch { return { used: [], rejected: [] }; } }
@@ -156,7 +156,7 @@ async function discover(name) {
 // ---- Text providers. Tried in order; the first one that works is used. ----
 // Set LLM_PROVIDERS to change the order, e.g. "groq,gemini". Pin a model with GEMINI_MODEL / GROQ_MODEL / MODEL.
 const T = 60000; // give each call up to 60 seconds
-async function geminiOnce(model, system, user) {
+async function geminiOnce(model, system, user, json = true) {
   console.log(`(gemini model: ${model})`);
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
@@ -165,7 +165,7 @@ async function geminiOnce(model, system, user) {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts: [{ text: user }] }],
-      generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 20000, temperature: 0.7 },
+      generationConfig: { ...(json ? { responseMimeType: 'application/json' } : {}), maxOutputTokens: 20000, temperature: 0.7 },
     }),
   });
   if (!r.ok) throw httpError('Gemini', r);
@@ -174,7 +174,7 @@ async function geminiOnce(model, system, user) {
   if (!out.trim()) throw new Error('empty reply (finish: ' + j.candidates?.[0]?.finishReason + ')');
   return out;
 }
-async function groqOnce(model, system, user) {
+async function groqOnce(model, system, user, json = true) {
   console.log(`(groq model: ${model})`);
   const body = { model, temperature: 0.7, max_tokens: 7000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
   if (/gpt-oss/i.test(model)) { body.reasoning_effort = 'low'; body.max_tokens = 9000; } // keep the model from using its budget on thinking
@@ -198,25 +198,25 @@ async function anthropicOnce(system, user) {
   const j = await r.json();
   return j.content.map((c) => c.text || '').join('');
 }
-async function tryModels(name, models, once, system, user) {
+async function tryModels(name, models, once, system, user, json) {
   let lastErr;
-  for (const m of models) { try { return await once(m, system, user); } catch (e) { lastErr = e; console.log(`(${name} ${m} failed: ${e.message})`); if (e.status === 401 || e.status === 403) break; } }
+  for (const m of models) { try { return await once(m, system, user, json); } catch (e) { lastErr = e; console.log(`(${name} ${m} failed: ${e.message})`); if (e.status === 401 || e.status === 403) break; } }
   throw lastErr;
 }
 const PROVIDERS = {
-  gemini: { key: () => process.env.GEMINI_API_KEY, async run(system, user) { const m = process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : await discover('gemini'); return tryModels('gemini', m, geminiOnce, system, user); } },
-  groq: { key: () => process.env.GROQ_API_KEY, async run(system, user) { const m = process.env.GROQ_MODEL ? [process.env.GROQ_MODEL] : await discover('groq'); return tryModels('groq', m, groqOnce, system, user); } },
+  gemini: { key: () => process.env.GEMINI_API_KEY, async run(system, user, json) { const m = process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : await discover('gemini'); return tryModels('gemini', m, geminiOnce, system, user, json); } },
+  groq: { key: () => process.env.GROQ_API_KEY, async run(system, user, json) { const m = process.env.GROQ_MODEL ? [process.env.GROQ_MODEL] : await discover('groq'); return tryModels('groq', m, groqOnce, system, user, json); } },
   anthropic: { key: () => process.env.ANTHROPIC_API_KEY, run: (system, user) => anthropicOnce(system, user) },
 };
 function httpError(name, r) { const e = new Error(`${name} API ${r.status}`); e.status = r.status; r.clone().text().then((t) => console.log(`(${name} error body: ${t.slice(0, 300).replace(/\s+/g, ' ')})`)).catch(() => {}); return e; }
 const ORDER = (process.env.LLM_PROVIDERS || 'gemini,groq,anthropic').split(',').map((x) => x.trim()).filter((n) => PROVIDERS[n]);
 const active = () => ORDER.filter((n) => PROVIDERS[n].key());
 
-async function callLLM(system, user) {
+async function callLLM(system, user, json = true) {
   const errors = [];
   for (const name of active()) {
     for (let i = 0; i < 2; i++) {
-      try { const out = await PROVIDERS[name].run(system, user); if (out && out.trim()) { console.log(`(text by ${name})`); return out; } throw new Error('empty reply'); }
+      try { const out = await PROVIDERS[name].run(system, user, json); if (out && out.trim()) { console.log(`(text by ${name})`); return out; } throw new Error('empty reply'); }
       catch (e) {
         errors.push(`${name}: ${e.message}`); console.log(`(${name} failed: ${e.message})`);
         if (e.status === 429 || e.status >= 500) await sleep(8000 * (i + 1)); else break; // bad key / bad model: go to the next provider
@@ -286,6 +286,61 @@ ${feedback ? `\nYour previous attempt failed these checks, fix them:\n${feedback
 JSON shape: {"title":"","description":"","keyword":"","category":"","tags":[],"image_alt":"","image_prompt":"","body":""}`;
 }
 
+// ---- Write the article in parts (outline, intro, one call per section). Small models then reach the full length. ----
+function outlinePrompt(topic, feedback) {
+  return `Plan one article about: ${topic.title}
+Suggested category: ${topic.category} (choose one of: ${CATS.join(', ')})
+
+SOURCE TEXT (Wikipedia, for facts only):
+"""
+${topic.text}
+"""
+
+Return JSON only:
+{"title":"45-62 characters, contains the keyword, intriguing but honest","description":"135-158 characters plain summary","keyword":"2-4 word main search phrase, e.g. Mary Celeste","category":"","tags":["3 to 5 short tags"],"image_alt":"short factual alt text","image_prompt":"one sentence describing a generic atmospheric scene for an illustration, never a portrait or real person","intro_brief":"what the opening hook should cover","sections":[{"heading":"...","brief":"which facts from the source this section covers"}]}
+Rules: exactly 6 sections in a sensible order (background, the main events, evidence or explanations, aftermath, legacy). The exact keyword must appear inside one section heading. Headings are plain, specific and under 70 characters. Use only facts present in the source.${feedback ? `\nFix these problems from the last attempt:\n${feedback}` : ''}`;
+}
+function partPrompt(topic, kind, brief, keyword, words, doneSoFar) {
+  return `Write ${kind} of an article about "${topic.title}" for general readers in the UK, Europe and the USA.
+
+SOURCE TEXT (facts only):
+"""
+${topic.text}
+"""
+
+This part must cover: ${brief}
+${kind === 'the opening hook' ? `It must include the exact phrase "${keyword}" within the first two sentences.` : ''}
+Length: ${words[0]} to ${words[1]} words. Count them: do not write less than ${words[0]}.
+Style: your own words, vivid but sober British English, short clear sentences (about 14 words on average, none over 25), everyday words. Use only facts from the source, no invented quotes, flag uncertainty. Do not repeat what earlier parts already said: ${doneSoFar || '(this is the first part)'}.
+Output ONLY the paragraphs of this part as plain text. No heading, no title, no bullet points, no markdown, no preamble.`;
+}
+const clean = (t) => t.replace(/^#+\s.*$/gm, '').replace(/^\s*[-*]\s+/gm, '').replace(/\*\*/g, '').trim();
+
+function keepReading(existing, category, tags) {
+  const want = new Set(tags || []);
+  const rel = existing.map((e) => ({ e, sc: (e.category === category ? 2 : 0) + (e.tags || []).filter((t) => want.has(t)).length })).sort((a, b) => b.sc - a.sc).slice(0, 2).map((x) => x.e);
+  if (rel.length < 2) return '';
+  return `\n\n## Keep reading\n\nIf this story caught your attention, you may also like [${rel[0].title}](/articles/${rel[0].id}/) and [${rel[1].title}](/articles/${rel[1].id}/).`;
+}
+
+async function writeSectioned(topic, existing, feedback) {
+  const outline = extractJson(await callLLM(SYSTEM, outlinePrompt(topic, feedback)));
+  if (!outline.sections || outline.sections.length < 4) throw new Error('outline had too few sections');
+  const secs = outline.sections.slice(0, 7);
+  const kw = outline.keyword;
+  const expand = /word count/i.test(feedback || '') ? 1.25 : 1;
+  const parts = []; const said = [];
+  const intro = clean(await callLLM('You are a careful history writer. Output plain text only.', partPrompt(topic, 'the opening hook', outline.intro_brief || 'a gripping start that frames the story', kw, [Math.round(140 * expand), Math.round(180 * expand)], ''), false));
+  parts.push(intro); said.push(outline.intro_brief || 'the hook');
+  for (const sec of secs) {
+    await sleep(Number(process.env.PART_PAUSE_MS || 3000));
+    const txt = clean(await callLLM('You are a careful history writer. Output plain text only.', partPrompt(topic, `the section titled "${sec.heading}"`, sec.brief, kw, [Math.round(210 * expand), Math.round(270 * expand)], said.join('; ')), false));
+    parts.push(`## ${sec.heading.replace(/^#+\s*/, '')}\n\n${txt}`); said.push(sec.brief);
+  }
+  const body = parts.join('\n\n') + keepReading(existing, outline.category, outline.tags);
+  return { ...outline, body };
+}
+
 function extractJson(s) { const a = s.indexOf('{'), b = s.lastIndexOf('}'); return JSON.parse(s.slice(a, b + 1)); }
 
 function buildMarkdown(j, topic, sources, image, date) {
@@ -308,8 +363,9 @@ async function publishOne(state) {
   const date = new Date().toISOString().slice(0, 10);
   let feedback = '';
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const raw = await callLLM(SYSTEM, userPrompt(topic, existing, feedback));
-    let j; try { j = extractJson(raw); } catch { feedback = 'The output was not valid JSON. Return only one complete JSON object.'; console.log(`(not JSON, ${raw.length} chars; starts: ${JSON.stringify(raw.slice(0, 120))}; ends: ${JSON.stringify(raw.slice(-120))})`); continue; }
+    let j;
+    try { j = process.env.WRITE_MODE === 'single' ? extractJson(await callLLM(SYSTEM, userPrompt(topic, existing, feedback))) : await writeSectioned(topic, existing, feedback); }
+    catch (e) { feedback = 'The previous attempt broke: ' + e.message; console.log(`(writing failed: ${e.message})`); continue; }
     let md = buildMarkdown(j, topic, sources, image, date);
     const res = runGate(md, { sourceText: topic.text, existing });
     console.log(`Attempt ${attempt}: ${res.pass ? 'PASS' : 'FAIL'} (${res.words} words)`);
