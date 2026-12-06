@@ -274,7 +274,7 @@ ${topic.text}
 
 Requirements:
 - About 1,500 words in the body. It must be at least 1,350 and at most 1,700. Count carefully; too short fails.
-- Readability matters: short, clear sentences (average 15 to 18 words), plain words, no sentence over 30 words.
+- Readability matters a lot: short, clear sentences (average 14 to 16 words), everyday words, no sentence over 25 words, no stacked clauses.
 - "title": 45 to 62 characters, includes the main keyword, intriguing but honest.
 - "description": 135 to 158 characters, a plain summary that makes someone want to read.
 - "keyword": the main search phrase (2 to 4 words), e.g. "Mary Celeste". It must appear in the title, in the first paragraph and in one ## heading.

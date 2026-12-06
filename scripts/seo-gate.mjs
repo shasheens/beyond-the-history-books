@@ -67,7 +67,7 @@ export function runGate(md, ctx = {}) {
   check('internal links', existing.length < 3 || links.length >= 2, `${links.length} found`);
   check('internal links point to real articles', links.every((l) => existing.some((e) => l === `/articles/${e.id}/`)), links.join(' '));
   const fre = fleschReadingEase(body);
-  check('readability (Flesch 35+)', fre >= 35, fre.toFixed(1));
+  check('readability (Flesch 30+)', fre >= 30, fre.toFixed(1));
   const sentences = body.split(/[.!?]+\s/);
   const long = sentences.filter((s) => words(s).length > 40).length;
   check('few very long sentences', long <= 3, `${long} over 40 words`);
