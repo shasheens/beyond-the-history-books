@@ -137,71 +137,76 @@ async function discover(name) {
     const ver = (id) => parseFloat((id.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]);
     const rank = (id) => (/-flash$/.test(id) ? 3 : /-flash(?!-lite)/.test(id) ? 2 : /-pro$/.test(id) ? 1 : 0);
     ids.sort((a, b) => rank(b) - rank(a) || ver(b) - ver(a) || a.length - b.length);
-    pick = ids[0];
+    pick = ids.slice(0, 3);
+    console.log(`(gemini candidates: ${ids.slice(0, 8).join(', ')})`);
   } else {
     const r = await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` } });
     if (!r.ok) throw httpError('Groq models', r);
     const ids = (await r.json()).data.map((m) => m.id).filter((id) => !/(whisper|guard|tts|prompt|safeguard|embed|orpheus|distil)/i.test(id));
     const prefs = [/llama-3\.3-70b/, /gpt-oss-120b/, /llama-4-maverick/, /qwen.*32b/, /llama-4-scout/, /70b/, /120b/, /llama/];
-    for (const p of prefs) { const hit = ids.find((id) => p.test(id)); if (hit) { pick = hit; break; } }
-    pick = pick || ids[0];
+    pick = [];
+    for (const p of prefs) { for (const id of ids) if (p.test(id) && !pick.includes(id)) pick.push(id); }
+    pick = pick.slice(0, 3);
+    console.log(`(groq candidates: ${ids.join(', ')})`);
   }
-  if (!pick) throw new Error(`no model found for ${name}`);
-  console.log(`(${name} model: ${pick})`);
+  if (!pick || !pick.length) throw new Error(`no model found for ${name}`);
   return (modelCache[name] = pick);
 }
 
 // ---- Text providers. Tried in order; the first one that works is used. ----
-// Set LLM_PROVIDERS to change the order, e.g. "groq,gemini". Model names can be changed with env vars.
+// Set LLM_PROVIDERS to change the order, e.g. "groq,gemini". Pin a model with GEMINI_MODEL / GROQ_MODEL / MODEL.
+const T = 90000; // give each call up to 90 seconds
+async function geminiOnce(model, system, user) {
+  console.log(`(gemini model: ${model})`);
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY, 'content-type': 'application/json' },
+    signal: AbortSignal.timeout(T),
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: 'user', parts: [{ text: user }] }],
+      generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 20000, temperature: 0.7 },
+    }),
+  });
+  if (!r.ok) throw httpError('Gemini', r);
+  const j = await r.json();
+  const out = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+  if (!out.trim()) throw new Error('empty reply (finish: ' + j.candidates?.[0]?.finishReason + ')');
+  return out;
+}
+async function groqOnce(model, system, user) {
+  console.log(`(groq model: ${model})`);
+  const body = { model, temperature: 0.7, max_tokens: 7000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
+  if (/gpt-oss/i.test(model)) { body.reasoning_effort = 'low'; body.max_tokens = 9000; } // keep the model from using its budget on thinking
+  const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST', headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'content-type': 'application/json' }, signal: AbortSignal.timeout(T), body: JSON.stringify(body),
+  });
+  if (!r.ok) throw httpError('Groq', r);
+  const j = await r.json();
+  const out = j.choices?.[0]?.message?.content || '';
+  if (!out.trim()) throw new Error('empty reply (finish: ' + j.choices?.[0]?.finish_reason + ')');
+  return out;
+}
+async function anthropicOnce(system, user) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    signal: AbortSignal.timeout(T),
+    body: JSON.stringify({ model: process.env.MODEL || 'claude-sonnet-5-5', max_tokens: 8000, system, messages: [{ role: 'user', content: user }] }),
+  });
+  if (!r.ok) throw httpError('Claude', r);
+  const j = await r.json();
+  return j.content.map((c) => c.text || '').join('');
+}
+async function tryModels(name, models, once, system, user) {
+  let lastErr;
+  for (const m of models) { try { return await once(m, system, user); } catch (e) { lastErr = e; console.log(`(${name} ${m} failed: ${e.message})`); if (e.status === 401 || e.status === 403) break; } }
+  throw lastErr;
+}
 const PROVIDERS = {
-  gemini: {
-    key: () => process.env.GEMINI_API_KEY,
-    async run(system, user) {
-      const model = process.env.GEMINI_MODEL || (await discover('gemini'));
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY, 'content-type': 'application/json' },
-        signal: AbortSignal.timeout(150000),
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents: [{ role: 'user', parts: [{ text: user }] }],
-          generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 20000, temperature: 0.7 },
-        }),
-      });
-      if (!r.ok) throw httpError('Gemini', r);
-      const j = await r.json();
-      return (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
-    },
-  },
-  groq: {
-    key: () => process.env.GROQ_API_KEY,
-    async run(system, user) {
-      const model = process.env.GROQ_MODEL || (await discover('groq'));
-      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'content-type': 'application/json' },
-        signal: AbortSignal.timeout(150000),
-        body: JSON.stringify({ model, temperature: 0.7, max_tokens: 7000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
-      });
-      if (!r.ok) throw httpError('Groq', r);
-      const j = await r.json();
-      return j.choices?.[0]?.message?.content || '';
-    },
-  },
-  anthropic: {
-    key: () => process.env.ANTHROPIC_API_KEY,
-    async run(system, user) {
-      const r = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        signal: AbortSignal.timeout(150000),
-        body: JSON.stringify({ model: process.env.MODEL || 'claude-sonnet-5-5', max_tokens: 8000, system, messages: [{ role: 'user', content: user }] }),
-      });
-      if (!r.ok) throw httpError('Claude', r);
-      const j = await r.json();
-      return j.content.map((c) => c.text || '').join('');
-    },
-  },
+  gemini: { key: () => process.env.GEMINI_API_KEY, async run(system, user) { const m = process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : await discover('gemini'); return tryModels('gemini', m, geminiOnce, system, user); } },
+  groq: { key: () => process.env.GROQ_API_KEY, async run(system, user) { const m = process.env.GROQ_MODEL ? [process.env.GROQ_MODEL] : await discover('groq'); return tryModels('groq', m, groqOnce, system, user); } },
+  anthropic: { key: () => process.env.ANTHROPIC_API_KEY, run: (system, user) => anthropicOnce(system, user) },
 };
 function httpError(name, r) { const e = new Error(`${name} API ${r.status}`); e.status = r.status; r.clone().text().then((t) => console.log(`(${name} error body: ${t.slice(0, 300).replace(/\s+/g, ' ')})`)).catch(() => {}); return e; }
 const ORDER = (process.env.LLM_PROVIDERS || 'gemini,groq,anthropic').split(',').map((x) => x.trim()).filter((n) => PROVIDERS[n]);
