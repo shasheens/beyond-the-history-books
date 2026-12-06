@@ -60,7 +60,8 @@ async function pickTopic(state, existing) {
       const cats = (page.categories || []).map((c) => c.title).join(' | ');
       if (/(films|television|video games|novels|albums|songs|fictional|anime|manga|characters|comics|animated|cartoons|franchise|musicals|disambiguation|sports clubs|football)/i.test(cats + ' | ' + hit.title)) { state.rejected.push(hit.title); continue; }
       const text = (page.extract || '').slice(0, 14000);
-      if (text.length < 4000) { state.rejected.push(hit.title); continue; } // too thin to write 1,000+ words from
+      const years = (text.match(/\b(1[0-9]{3}|20[0-2][0-9]|[1-9][0-9]{2} ?(BC|AD|BCE|CE))\b/g) || []).length;
+      if (text.length < 4000 || years < 4) { state.rejected.push(hit.title); continue; } // too thin or too generic // too thin to write 1,000+ words from
       return { title: hit.title, category: cat, text, page };
     }
   }
@@ -131,6 +132,7 @@ const PROVIDERS = {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY, 'content-type': 'application/json' },
+        signal: AbortSignal.timeout(150000),
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents: [{ role: 'user', parts: [{ text: user }] }],
@@ -149,6 +151,7 @@ const PROVIDERS = {
       const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'content-type': 'application/json' },
+        signal: AbortSignal.timeout(150000),
         body: JSON.stringify({ model, temperature: 0.7, max_tokens: 4500, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
       });
       if (!r.ok) throw httpError('Groq', r);
@@ -162,6 +165,7 @@ const PROVIDERS = {
       const r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        signal: AbortSignal.timeout(150000),
         body: JSON.stringify({ model: process.env.MODEL || 'claude-sonnet-5-5', max_tokens: 8000, system, messages: [{ role: 'user', content: user }] }),
       });
       if (!r.ok) throw httpError('Claude', r);
@@ -180,7 +184,7 @@ async function callLLM(system, user) {
     for (let i = 0; i < 2; i++) {
       try { const out = await PROVIDERS[name].run(system, user); if (out && out.trim()) { console.log(`(text by ${name})`); return out; } throw new Error('empty reply'); }
       catch (e) {
-        errors.push(`${name}: ${e.message}`);
+        errors.push(`${name}: ${e.message}`); console.log(`(${name} failed: ${e.message})`);
         if (e.status === 429 || e.status >= 500) await sleep(8000 * (i + 1)); else break; // bad key / bad model: go to the next provider
       }
     }
@@ -235,7 +239,8 @@ ${topic.text}
 """
 
 Requirements:
-- 1,250 to 1,500 words in the body.
+- About 1,500 words in the body. It must be at least 1,350 and at most 1,700. Count carefully; too short fails.
+- Readability matters: short, clear sentences (average 15 to 18 words), plain words, no sentence over 30 words.
 - "title": 45 to 62 characters, includes the main keyword, intriguing but honest.
 - "description": 135 to 158 characters, a plain summary that makes someone want to read.
 - "keyword": the main search phrase (2 to 4 words), e.g. "Mary Celeste". It must appear in the title, in the first paragraph and in one ## heading.
@@ -298,7 +303,7 @@ async function main() {
   if (!active().length) { console.log('No AI key set (GEMINI_API_KEY, GROQ_API_KEY or ANTHROPIC_API_KEY). Nothing to do.'); return; }
   const state = loadState();
   let done = 0, tries = 0;
-  while (done < PER_RUN && tries < PER_RUN + 3) { tries++; if (await publishOne(state)) done++; }
+  while (done < PER_RUN && tries < PER_RUN + 2) { tries++; if (await publishOne(state)) done++; }
   console.log(`${done} article(s) published`);
 }
 if (process.argv[1] && /publish\.mjs$/.test(process.argv[1])) main().catch((e) => { console.error(e); process.exit(1); });
