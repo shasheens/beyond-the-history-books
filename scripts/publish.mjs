@@ -41,7 +41,36 @@ function existingArticles() {
 function loadState() { try { return JSON.parse(fs.readFileSync(STATE, 'utf8')); } catch { return { used: [], rejected: [] }; } }
 function saveState(s) { fs.mkdirSync(path.dirname(STATE), { recursive: true }); fs.writeFileSync(STATE, JSON.stringify(s, null, 1)); }
 
+async function loadTopic(title, cat, state) {
+  const ex = await getJson(`https://en.wikipedia.org/w/api.php?action=query&redirects=1&prop=extracts|extlinks|pageimages|categories&explaintext=1&exlimit=1&ellimit=60&cllimit=80&piprop=name&titles=${encodeURIComponent(title)}&format=json&origin=*`);
+  const page = Object.values(ex.query.pages)[0];
+  if (page.missing !== undefined) { state.rejected.push(title); return null; }
+  const text = (page.extract || '').slice(0, 14000);
+  if (text.length < 3500) { state.rejected.push(title); return null; }
+  return { title: page.title || title, category: cat, text, page };
+}
+
+async function pickSeedTopic(state, existing) {
+  const seeds = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/seeds.json'), 'utf8'));
+  const cats = Object.keys(seeds);
+  const skip = new Set([...state.used, ...state.rejected].map((x) => x.toLowerCase()));
+  const have = new Set(existing.map((e) => (e.keyword || '').toLowerCase()));
+  const day = Math.floor(Date.now() / 864e5);
+  for (let i = 0; i < 400; i++) { // round-robin over categories, starting at a different one each day
+    const cat = cats[(day + i) % cats.length];
+    const list = seeds[cat].filter((t) => !skip.has(t.toLowerCase()) && !have.has(t.toLowerCase()));
+    if (!list.length) continue;
+    const title = list[0];
+    const t = await loadTopic(title, cat === 'lost-places' ? 'lost-places' : cat, state);
+    skip.add(title.toLowerCase());
+    if (t) return t;
+  }
+  return null;
+}
+
 async function pickTopic(state, existing) {
+  const fromSeeds = await pickSeedTopic(state, existing);
+  if (fromSeeds) return fromSeeds;
   const day = Math.floor(Date.now() / 864e5);
   const cats = Object.keys(QUERIES);
   for (let attempt = 0; attempt < 12; attempt++) {
@@ -136,7 +165,7 @@ const PROVIDERS = {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents: [{ role: 'user', parts: [{ text: user }] }],
-          generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8000, temperature: 0.7 },
+          generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 20000, temperature: 0.7 },
         }),
       });
       if (!r.ok) throw httpError('Gemini', r);
@@ -152,7 +181,7 @@ const PROVIDERS = {
         method: 'POST',
         headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'content-type': 'application/json' },
         signal: AbortSignal.timeout(150000),
-        body: JSON.stringify({ model, temperature: 0.7, max_tokens: 4500, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+        body: JSON.stringify({ model, temperature: 0.7, max_tokens: 7000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
       });
       if (!r.ok) throw httpError('Groq', r);
       const j = await r.json();
@@ -174,7 +203,7 @@ const PROVIDERS = {
     },
   },
 };
-function httpError(name, r) { const e = new Error(`${name} API ${r.status}`); e.status = r.status; return e; }
+function httpError(name, r) { const e = new Error(`${name} API ${r.status}`); e.status = r.status; r.clone().text().then((t) => console.log(`(${name} error body: ${t.slice(0, 300).replace(/\s+/g, ' ')})`)).catch(() => {}); return e; }
 const ORDER = (process.env.LLM_PROVIDERS || 'gemini,groq,anthropic').split(',').map((x) => x.trim()).filter((n) => PROVIDERS[n]);
 const active = () => ORDER.filter((n) => PROVIDERS[n].key());
 
@@ -275,7 +304,7 @@ async function publishOne(state) {
   let feedback = '';
   for (let attempt = 1; attempt <= 3; attempt++) {
     const raw = await callLLM(SYSTEM, userPrompt(topic, existing, feedback));
-    let j; try { j = extractJson(raw); } catch { feedback = 'The output was not valid JSON.'; continue; }
+    let j; try { j = extractJson(raw); } catch { feedback = 'The output was not valid JSON. Return only one complete JSON object.'; console.log(`(not JSON, ${raw.length} chars; starts: ${JSON.stringify(raw.slice(0, 120))}; ends: ${JSON.stringify(raw.slice(-120))})`); continue; }
     let md = buildMarkdown(j, topic, sources, image, date);
     const res = runGate(md, { sourceText: topic.text, existing });
     console.log(`Attempt ${attempt}: ${res.pass ? 'PASS' : 'FAIL'} (${res.words} words)`);
