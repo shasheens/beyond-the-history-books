@@ -52,7 +52,7 @@ export function runGate(md, ctx = {}) {
   check('keyword in first paragraph', kw && firstPara.toLowerCase().includes(kw));
   const h2 = [...body.matchAll(/^##\s+(.+)$/gm)].map((m) => m[1]);
   check('4+ H2 headings', h2.length >= 4, `${h2.length} found`);
-  check('keyword in a heading', kw && h2.some((h) => h.toLowerCase().includes(kw)) || /^###?\s+.*/m.test(body) && [...body.matchAll(/^###?\s+(.+)$/gm)].some((m) => m[1].toLowerCase().includes(kw)));
+  check('keyword in a heading (put the exact keyword in one ## heading)', kw && h2.some((h) => h.toLowerCase().includes(kw)) || /^###?\s+.*/m.test(body) && [...body.matchAll(/^###?\s+(.+)$/gm)].some((m) => m[1].toLowerCase().includes(kw)));
   const density = kw ? (body.toLowerCase().split(kw).length - 1) / (wc / 100) : 0;
   check('keyword density 0.1-2.5%', density >= 0.1 && density <= 2.5, `${density.toFixed(2)}%`);
   const sources = Array.isArray(fm.sources) ? fm.sources.filter((s) => s.url && /^https?:\/\//.test(s.url)) : [];
@@ -64,7 +64,7 @@ export function runGate(md, ctx = {}) {
   results[results.length - 1].ok = true;
   const links = [...body.matchAll(/\]\((\/articles\/[^)]+)\)/g)].map((m) => m[1]);
   const existing = ctx.existing || [];
-  check('internal links', existing.length < 3 || links.length >= 2, `${links.length} found`);
+  check('internal links (link 2 existing articles using the given paths)', existing.length < 3 || links.length >= 2, `${links.length} found`);
   check('internal links point to real articles', links.every((l) => existing.some((e) => l === `/articles/${e.id}/`)), links.join(' '));
   const fre = fleschReadingEase(body);
   check('readability (Flesch 30+)', fre >= 30, fre.toFixed(1));
@@ -79,7 +79,8 @@ export function runGate(md, ctx = {}) {
   }
   const dup = existing.find((e) => e.keyword && e.keyword.toLowerCase() === kw);
   check('topic not already covered', !dup, dup ? dup.id : 'new');
-  check('no AI boilerplate', !/(as an ai|in conclusion,|delve|tapestry|rich history of|it is important to note|in today's fast)/i.test(body), 'phrase scan');
+  const bp = body.match(/(as an ai|in conclusion,|delve|tapestry|rich history of|it is important to note|in today's fast)/i);
+  check('no AI boilerplate (remove the phrase)', !bp, bp ? `found "${bp[0]}"` : '');
   check('no placeholder text', !/(lorem ipsum|\[insert|TODO|xxx)/i.test(body));
   return { pass: results.every((r) => r.ok), results, words: wc };
 }
