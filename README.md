@@ -8,7 +8,9 @@ An English-language website of true history, remarkable-people and mystery stori
 
 ## Settings
 - Site name, address and AdSense id: `src/site.config.mjs`
-- Needs the repository secret `ANTHROPIC_API_KEY` for the daily writer.
+- Daily writer secrets (Settings > Secrets and variables > Actions): `GEMINI_API_KEY`, `GROQ_API_KEY` (and optionally `ANTHROPIC_API_KEY`). Tried in that order; set `LLM_PROVIDERS` / `GEMINI_MODEL` / `GROQ_MODEL` to change.
+- Illustrations when no free-licence photo exists: `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` (Workers AI). Labelled as AI illustrations.
+- Each article is also fact-checked against its source text by a second pass before it is saved.
 - Settings > Pages > Source must be "GitHub Actions".
 
 ## Commands

@@ -92,18 +92,99 @@ async function findImage(page) {
   } catch { return null; }
 }
 
-async function callClaude(system, user) {
-  for (let i = 0; i < 3; i++) {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 8000, system, messages: [{ role: 'user', content: user }] }),
-    });
-    if (r.ok) { const j = await r.json(); return j.content.map((c) => c.text || '').join(''); }
-    if (r.status === 429 || r.status >= 500) { await sleep(5000 * (i + 1)); continue; }
-    throw new Error(`Claude API ${r.status}: ${await r.text()}`);
+// ---- Text providers. Tried in order; the first one that works is used. ----
+// Set LLM_PROVIDERS to change the order, e.g. "groq,gemini". Model names can be changed with env vars.
+const PROVIDERS = {
+  gemini: {
+    key: () => process.env.GEMINI_API_KEY,
+    async run(system, user) {
+      const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: 'user', parts: [{ text: user }] }],
+          generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8000, temperature: 0.7 },
+        }),
+      });
+      if (!r.ok) throw httpError('Gemini', r);
+      const j = await r.json();
+      return (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+    },
+  },
+  groq: {
+    key: () => process.env.GROQ_API_KEY,
+    async run(system, user) {
+      const model = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ model, temperature: 0.7, max_tokens: 4500, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+      });
+      if (!r.ok) throw httpError('Groq', r);
+      const j = await r.json();
+      return j.choices?.[0]?.message?.content || '';
+    },
+  },
+  anthropic: {
+    key: () => process.env.ANTHROPIC_API_KEY,
+    async run(system, user) {
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body: JSON.stringify({ model: process.env.MODEL || 'claude-sonnet-5-5', max_tokens: 8000, system, messages: [{ role: 'user', content: user }] }),
+      });
+      if (!r.ok) throw httpError('Claude', r);
+      const j = await r.json();
+      return j.content.map((c) => c.text || '').join('');
+    },
+  },
+};
+function httpError(name, r) { const e = new Error(`${name} API ${r.status}`); e.status = r.status; return e; }
+const ORDER = (process.env.LLM_PROVIDERS || 'gemini,groq,anthropic').split(',').map((x) => x.trim()).filter((n) => PROVIDERS[n]);
+const active = () => ORDER.filter((n) => PROVIDERS[n].key());
+
+async function callLLM(system, user) {
+  const errors = [];
+  for (const name of active()) {
+    for (let i = 0; i < 2; i++) {
+      try { const out = await PROVIDERS[name].run(system, user); if (out && out.trim()) { console.log(`(text by ${name})`); return out; } throw new Error('empty reply'); }
+      catch (e) {
+        errors.push(`${name}: ${e.message}`);
+        if (e.status === 429 || e.status >= 500) await sleep(8000 * (i + 1)); else break; // bad key / bad model: go to the next provider
+      }
+    }
   }
-  throw new Error('Claude API unavailable');
+  throw new Error('No text provider worked: ' + errors.join(' | '));
+}
+
+// ---- Fact check: a second pass that looks for claims the source does not support. ----
+async function unsupportedClaims(body, sourceText) {
+  const raw = await callLLM(
+    'You are a strict fact-checker. Output only JSON.',
+    `SOURCE TEXT:\n"""\n${sourceText}\n"""\n\nARTICLE:\n"""\n${body}\n"""\n\nList every specific claim in the ARTICLE (a date, number, name, quotation, place or event) that is NOT supported by the SOURCE TEXT or that contradicts it. General connecting prose is fine. JSON shape: {"unsupported":["short description of claim", ...]}`,
+  );
+  try { return extractJson(raw).unsupported || []; } catch { return ['fact-check reply could not be read']; }
+}
+
+// ---- Image: a real Wikimedia photo when licence allows; otherwise an AI illustration from Cloudflare. ----
+async function makeIllustration(prompt, slug) {
+  const acct = process.env.CLOUDFLARE_ACCOUNT_ID, tok = process.env.CLOUDFLARE_API_TOKEN;
+  if (!acct || !tok || !prompt) return null;
+  try {
+    const full = `${prompt}. Vintage engraving style illustration, muted warm colours, atmospheric, no text, no lettering, no portraits of real people`.slice(0, 2000);
+    const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/ai/run/@cf/black-forest-labs/flux-1-schnell`, {
+      method: 'POST', headers: { Authorization: `Bearer ${tok}`, 'content-type': 'application/json' }, body: JSON.stringify({ prompt: full, steps: 6 }),
+    });
+    if (!r.ok) throw new Error(String(r.status));
+    const j = await r.json();
+    const b64 = j.result?.image || j.image;
+    if (!b64) throw new Error('no image in reply');
+    const dir = path.join(ROOT, 'public/images'); fs.mkdirSync(dir, { recursive: true });
+    if (!DRY) fs.writeFileSync(path.join(dir, `${slug}.jpg`), Buffer.from(b64, 'base64'));
+    return { src: `/images/${slug}.jpg`, credit: 'AI-generated illustration (Cloudflare Workers AI)', creditUrl: 'https://developers.cloudflare.com/workers-ai/', license: 'AI illustration, not a photograph' };
+  } catch (e) { console.log('Illustration skipped:', e.message); return null; }
 }
 
 const SYSTEM = `You are a careful history writer for an English-language website read in the UK, Europe and the USA. You write original, accurate, engaging articles in clear British English for general readers.
@@ -132,9 +213,9 @@ Requirements:
 - "body": Markdown. Open with a hook paragraph (no heading before it). Then 5 to 8 "## " section headings with short paragraphs. Use at most one bulleted list. Do not use an H1.
 - If the list below has relevant articles, link 2 of them naturally inside the text using markdown, for example [the Great Fire](/articles/example/). Use only these paths:
 ${links}
-- "tags": 3 to 5 short tags. "image_alt": a factual alt text describing what the lead image of this topic probably shows (e.g. portrait of the subject, the ship, the ruins); keep it generic and accurate.
+- "tags": 3 to 5 short tags. "image_alt": a short factual alt text for the lead image. "image_prompt": one sentence describing a generic, atmospheric scene for an illustration (a ship at sea, ruined walls at dusk, a medieval street). Never ask for a portrait or a recognisable real person.
 ${feedback ? `\nYour previous attempt failed these checks, fix them:\n${feedback}\n` : ''}
-JSON shape: {"title":"","description":"","keyword":"","category":"","tags":[],"image_alt":"","body":""}`;
+JSON shape: {"title":"","description":"","keyword":"","category":"","tags":[],"image_alt":"","image_prompt":"","body":""}`;
 }
 
 function extractJson(s) { const a = s.indexOf('{'), b = s.lastIndexOf('}'); return JSON.parse(s.slice(a, b + 1)); }
@@ -159,13 +240,16 @@ async function publishOne(state) {
   const date = new Date().toISOString().slice(0, 10);
   let feedback = '';
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const raw = await callClaude(SYSTEM, userPrompt(topic, existing, feedback));
+    const raw = await callLLM(SYSTEM, userPrompt(topic, existing, feedback));
     let j; try { j = extractJson(raw); } catch { feedback = 'The output was not valid JSON.'; continue; }
-    const md = buildMarkdown(j, topic, sources, image, date);
+    let md = buildMarkdown(j, topic, sources, image, date);
     const res = runGate(md, { sourceText: topic.text, existing });
     console.log(`Attempt ${attempt}: ${res.pass ? 'PASS' : 'FAIL'} (${res.words} words)`);
     if (res.pass) {
+      const bad = await unsupportedClaims(parseArticle(md).body, topic.text);
+      if (bad.length > 1) { feedback = 'Remove or correct these claims, they are not in the source:\n' + bad.map((b) => `- ${b}`).join('\n'); console.log(feedback); continue; }
       const slug = slugify(j.title);
+      if (!image) { const ill = await makeIllustration(j.image_prompt, slug); if (ill) md = buildMarkdown(j, topic, sources, { ...ill }, date); }
       if (!DRY) { fs.writeFileSync(path.join(ART_DIR, `${slug}.md`), md); state.used.push(topic.title); saveState(state); }
       else console.log(md.slice(0, 1500));
       console.log(`Published: ${slug}`);
@@ -182,11 +266,11 @@ async function publishOne(state) {
 }
 
 async function main() {
-  if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY is not set');
+  if (!active().length) { console.log('No AI key set (GEMINI_API_KEY, GROQ_API_KEY or ANTHROPIC_API_KEY). Nothing to do.'); return; }
   const state = loadState();
   let done = 0, tries = 0;
   while (done < PER_RUN && tries < PER_RUN + 3) { tries++; if (await publishOne(state)) done++; }
   console.log(`${done} article(s) published`);
 }
-if (process.argv[1] && process.argv[1].endsWith('publish.mjs')) main().catch((e) => { console.error(e); process.exit(1); });
+if (process.argv[1] && /publish\.mjs$/.test(process.argv[1])) main().catch((e) => { console.error(e); process.exit(1); });
 export { buildMarkdown, slugify, extractJson };

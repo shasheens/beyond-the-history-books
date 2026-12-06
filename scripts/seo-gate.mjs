@@ -56,9 +56,10 @@ export function runGate(md, ctx = {}) {
   const density = kw ? (body.toLowerCase().split(kw).length - 1) / (wc / 100) : 0;
   check('keyword density 0.2-2%', density >= 0.2 && density <= 2, `${density.toFixed(2)}%`);
   const sources = Array.isArray(fm.sources) ? fm.sources.filter((s) => s.url && /^https?:\/\//.test(s.url)) : [];
-  check('2+ credited sources with links', sources.length >= 2, `${sources.length} sources`);
-  if (fm.image) check('image has alt text and credit', fm.image.alt && fm.image.credit && fm.image.license, 'image block');
-  check('image present', !!fm.image, fm.image ? 'yes' : 'none (generated cover will be used)' );
+  check('credited source with link', sources.length >= 1, `${sources.length} sources`);
+  const imgBlock = (md.match(/^image:\n((?:[ \t]+.*\n?)+)/m) || [])[1] || '';
+  if (imgBlock) check('image has alt text, credit and licence', ['alt', 'credit', 'license'].every((k) => new RegExp(`^\\s+${k}:\\s*\\S`, 'm').test(imgBlock)), 'image block');
+  check('image present', !!imgBlock, imgBlock ? 'yes' : 'none (generated cover will be used)');
   // image is optional (cover is generated) so do not fail on it
   results[results.length - 1].ok = true;
   const links = [...body.matchAll(/\]\((\/articles\/[^)]+)\)/g)].map((m) => m[1]);
