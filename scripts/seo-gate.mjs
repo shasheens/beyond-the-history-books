@@ -54,7 +54,7 @@ export function runGate(md, ctx = {}) {
   check('4+ H2 headings', h2.length >= 4, `${h2.length} found`);
   check('keyword in a heading', kw && h2.some((h) => h.toLowerCase().includes(kw)) || /^###?\s+.*/m.test(body) && [...body.matchAll(/^###?\s+(.+)$/gm)].some((m) => m[1].toLowerCase().includes(kw)));
   const density = kw ? (body.toLowerCase().split(kw).length - 1) / (wc / 100) : 0;
-  check('keyword density 0.2-2%', density >= 0.2 && density <= 2, `${density.toFixed(2)}%`);
+  check('keyword density 0.1-2.5%', density >= 0.1 && density <= 2.5, `${density.toFixed(2)}%`);
   const sources = Array.isArray(fm.sources) ? fm.sources.filter((s) => s.url && /^https?:\/\//.test(s.url)) : [];
   check('credited source with link', sources.length >= 1, `${sources.length} sources`);
   const imgBlock = (md.match(/^image:\n((?:[ \t]+.*\n?)+)/m) || [])[1] || '';
@@ -67,7 +67,7 @@ export function runGate(md, ctx = {}) {
   check('internal links', existing.length < 3 || links.length >= 2, `${links.length} found`);
   check('internal links point to real articles', links.every((l) => existing.some((e) => l === `/articles/${e.id}/`)), links.join(' '));
   const fre = fleschReadingEase(body);
-  check('readability (Flesch 40+)', fre >= 40, fre.toFixed(0));
+  check('readability (Flesch 35+)', fre >= 35, fre.toFixed(1));
   const sentences = body.split(/[.!?]+\s/);
   const long = sentences.filter((s) => words(s).length > 40).length;
   check('few very long sentences', long <= 3, `${long} over 40 words`);

@@ -135,7 +135,7 @@ async function discover(name) {
     const ids = (await r.json()).models.filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name.replace(/^models\//, ''))
       .filter((id) => /^gemini-/.test(id) && !/(image|tts|embed|live|audio|robotics|computer|vision|exp|latest|customtools|thinking)/.test(id));
     const ver = (id) => parseFloat((id.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]);
-    const rank = (id) => (/-flash$/.test(id) ? 3 : /-flash(?!-lite)/.test(id) ? 2 : /-pro$/.test(id) ? 1 : 0);
+    const rank = (id) => (id === 'gemini-2.5-flash' ? 9 : id === 'gemini-2.5-flash-lite' ? 8 : /-flash$/.test(id) ? 3 : /-flash(?!-lite)/.test(id) ? 2 : /-pro$/.test(id) ? 1 : 0); // stable models first: the newest ones are often overloaded
     ids.sort((a, b) => rank(b) - rank(a) || ver(b) - ver(a) || a.length - b.length);
     pick = ids.slice(0, 3);
     console.log(`(gemini candidates: ${ids.slice(0, 8).join(', ')})`);
@@ -155,7 +155,7 @@ async function discover(name) {
 
 // ---- Text providers. Tried in order; the first one that works is used. ----
 // Set LLM_PROVIDERS to change the order, e.g. "groq,gemini". Pin a model with GEMINI_MODEL / GROQ_MODEL / MODEL.
-const T = 90000; // give each call up to 90 seconds
+const T = 60000; // give each call up to 60 seconds
 async function geminiOnce(model, system, user) {
   console.log(`(gemini model: ${model})`);
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
