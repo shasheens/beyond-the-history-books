@@ -55,8 +55,10 @@ async function pickTopic(state, existing) {
       if (/^(list of|timeline|outline)/i.test(hit.title)) continue;
       const have = existing.some((e) => e.keyword && e.keyword.toLowerCase() === hit.title.toLowerCase());
       if (have) continue;
-      const ex = await getJson(`https://en.wikipedia.org/w/api.php?action=query&prop=extracts|extlinks|pageimages&explaintext=1&exlimit=1&ellimit=60&piprop=name&titles=${encodeURIComponent(hit.title)}&format=json&origin=*`);
+      const ex = await getJson(`https://en.wikipedia.org/w/api.php?action=query&prop=extracts|extlinks|pageimages|categories&explaintext=1&exlimit=1&ellimit=60&cllimit=80&piprop=name&titles=${encodeURIComponent(hit.title)}&format=json&origin=*`);
       const page = Object.values(ex.query.pages)[0];
+      const cats = (page.categories || []).map((c) => c.title).join(' | ');
+      if (/(films|television|video games|novels|albums|songs|fictional|anime|manga|characters|comics|animated|cartoons|franchise|musicals|disambiguation|sports clubs|football)/i.test(cats + ' | ' + hit.title)) { state.rejected.push(hit.title); continue; }
       const text = (page.extract || '').slice(0, 14000);
       if (text.length < 4000) { state.rejected.push(hit.title); continue; } // too thin to write 1,000+ words from
       return { title: hit.title, category: cat, text, page };
@@ -92,13 +94,40 @@ async function findImage(page) {
   } catch { return null; }
 }
 
+// ---- Model discovery: ask each provider which models it offers, so a retired model name never breaks the run. ----
+const modelCache = {};
+async function discover(name) {
+  if (modelCache[name]) return modelCache[name];
+  let pick;
+  if (name === 'gemini') {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY } });
+    if (!r.ok) throw httpError('Gemini models', r);
+    const ids = (await r.json()).models.filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name.replace(/^models\//, ''))
+      .filter((id) => /^gemini-/.test(id) && !/(image|tts|embed|live|audio|robotics|computer|vision|exp|latest|customtools|thinking)/.test(id));
+    const ver = (id) => parseFloat((id.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]);
+    const rank = (id) => (/-flash$/.test(id) ? 3 : /-flash(?!-lite)/.test(id) ? 2 : /-pro$/.test(id) ? 1 : 0);
+    ids.sort((a, b) => rank(b) - rank(a) || ver(b) - ver(a) || a.length - b.length);
+    pick = ids[0];
+  } else {
+    const r = await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` } });
+    if (!r.ok) throw httpError('Groq models', r);
+    const ids = (await r.json()).data.map((m) => m.id).filter((id) => !/(whisper|guard|tts|prompt|safeguard|embed|orpheus|distil)/i.test(id));
+    const prefs = [/llama-3\.3-70b/, /gpt-oss-120b/, /llama-4-maverick/, /qwen.*32b/, /llama-4-scout/, /70b/, /120b/, /llama/];
+    for (const p of prefs) { const hit = ids.find((id) => p.test(id)); if (hit) { pick = hit; break; } }
+    pick = pick || ids[0];
+  }
+  if (!pick) throw new Error(`no model found for ${name}`);
+  console.log(`(${name} model: ${pick})`);
+  return (modelCache[name] = pick);
+}
+
 // ---- Text providers. Tried in order; the first one that works is used. ----
 // Set LLM_PROVIDERS to change the order, e.g. "groq,gemini". Model names can be changed with env vars.
 const PROVIDERS = {
   gemini: {
     key: () => process.env.GEMINI_API_KEY,
     async run(system, user) {
-      const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+      const model = process.env.GEMINI_MODEL || (await discover('gemini'));
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY, 'content-type': 'application/json' },
@@ -116,7 +145,7 @@ const PROVIDERS = {
   groq: {
     key: () => process.env.GROQ_API_KEY,
     async run(system, user) {
-      const model = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+      const model = process.env.GROQ_MODEL || (await discover('groq'));
       const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'content-type': 'application/json' },
