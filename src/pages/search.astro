@@ -1,0 +1,45 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Search" description="Search every story on the site." noindex>
+  <section class="wrap sr">
+    <h1>Search stories</h1>
+    <form id="f" class="ui" role="search"><label for="sq" class="lab">What are you looking for?</label><input id="sq" type="search" placeholder="Try: shipwreck, Tudor, Loch Ness" /></form>
+    <p id="n" class="meta" aria-live="polite"></p>
+    <ol id="r"></ol>
+  </section>
+</Base>
+<script>
+  {
+    const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+    const inp = document.getElementById('sq') as HTMLInputElement;
+    const out = document.getElementById('r')!;
+    const n = document.getElementById('n')!;
+    let data: { u: string; t: string; d: string; c: string; k: string }[] = [];
+    const run = () => {
+      const q = inp.value.trim().toLowerCase();
+      const words = q.split(/\s+/).filter(Boolean);
+      const hits = words.length ? data.filter((x) => words.every((w) => (x.t + ' ' + x.d + ' ' + x.k + ' ' + x.c).toLowerCase().includes(w))) : [];
+      n.textContent = words.length ? `${hits.length} ${hits.length === 1 ? 'story' : 'stories'} found` : '';
+      out.innerHTML = hits.map((x) => `<li><span class="kicker">${esc(x.c)}</span><a href="${esc(x.u)}">${esc(x.t)}</a><p>${esc(x.d)}</p></li>`).join('');
+      history.replaceState(null, '', q ? `?q=${encodeURIComponent(q)}` : location.pathname);
+    };
+    fetch('../search.json').then((r) => r.json()).then((d) => {
+      data = d;
+      inp.value = new URLSearchParams(location.search).get('q') ?? '';
+      run();
+    });
+    inp.addEventListener('input', run);
+    document.getElementById('f')!.addEventListener('submit', (e) => { e.preventDefault(); run(); });
+  }
+</script>
+<style>
+  .sr{max-width:820px;padding-top:40px}.sr h1{font-size:48px;margin-bottom:20px}
+  .lab{display:block;font-weight:600;margin-bottom:8px}
+  #sq{width:100%;font:18px Inter,sans-serif;padding:14px 18px;border:2px solid var(--ink);background:var(--bg);color:var(--ink)}
+  #r{list-style:none;padding:0}
+  #r :global(li){padding:18px 0;border-bottom:1px solid var(--line)}
+  #r :global(a){display:block;font:24px/1.2 'Libre Caslon Display',serif;text-decoration:none;margin:6px 0}
+  #r :global(a:hover){color:var(--red)}
+  #r :global(p){margin:0;color:var(--soft);font-size:16px}
+</style>

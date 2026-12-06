@@ -1,0 +1,107 @@
+---
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Cover from '../../components/Cover.astro';
+import Grid from '../../components/Grid.astro';
+import AdSlot from '../../components/AdSlot.astro';
+import { getArticles, categoryName, fmtDate, readingTime, related, type Article } from '../../lib/articles';
+import { SITE } from '../../site.config.mjs';
+export async function getStaticPaths() {
+  const all = await getArticles();
+  return all.map((a) => ({ params: { slug: a.id }, props: { a, all } }));
+}
+const { a, all } = Astro.props as { a: Article; all: Article[] };
+const { Content, headings } = await render(a);
+const d = a.data;
+const url = new URL(`/articles/${a.id}/`, Astro.site).href;
+const toc = headings.filter((h) => h.depth === 2);
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Article', headline: d.title, description: d.description, datePublished: d.pubDate.toISOString(),
+      dateModified: (d.updatedDate ?? d.pubDate).toISOString(), mainEntityOfPage: url, articleSection: categoryName(d.category),
+      keywords: [d.keyword, ...d.tags].join(', '), image: d.image ? new URL(d.image.src, Astro.site).href : undefined,
+      author: { '@type': 'Organization', name: SITE.author }, publisher: { '@type': 'Organization', name: SITE.name },
+      citation: d.sources.map((s) => s.url),
+    },
+    {
+      '@type': 'BreadcrumbList', itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: SITE.url },
+        { '@type': 'ListItem', position: 2, name: categoryName(d.category), item: new URL(`/category/${d.category}/`, Astro.site).href },
+        { '@type': 'ListItem', position: 3, name: d.title, item: url },
+      ],
+    },
+  ],
+};
+const enc = encodeURIComponent;
+---
+<Base title={d.title} description={d.description} image={d.image?.src} type="article" jsonLd={jsonLd}>
+  <article class="post">
+    <header class="wrap ph">
+      <nav class="ui meta crumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href={`/category/${d.category}/`}>{categoryName(d.category)}</a></nav>
+      <h1>{d.title}</h1>
+      <p class="deck">{d.description}</p>
+      <p class="meta">By {SITE.author} · <time datetime={d.pubDate.toISOString()}>{fmtDate(d.pubDate)}</time> · {readingTime(a.body)} min read</p>
+    </header>
+    <figure class="wrap fig">
+      <Cover slug={a.id} category={d.category} image={d.image} eager />
+      {d.image?.credit && <figcaption class="meta">{d.image.alt}. Image: {d.image.creditUrl ? <a href={d.image.creditUrl} rel="nofollow noopener">{d.image.credit}</a> : d.image.credit}{d.image.license && `, ${d.image.license}`}</figcaption>}
+    </figure>
+    <div class="wrap body">
+      {toc.length > 2 && (
+        <details class="ui toc"><summary>In this story</summary><ol>{toc.map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}</ol></details>
+      )}
+      <div class="prose"><Content /></div>
+      <AdSlot />
+      {d.sources.length > 0 && (
+        <section class="src">
+          <h2>Sources and further reading</h2>
+          <ul>{d.sources.map((s) => <li><a href={s.url} rel="noopener">{s.title}</a></li>)}</ul>
+        </section>
+      )}
+      <div class="ui share">
+        <span>Share this story</span>
+        <a href={`https://www.facebook.com/sharer/sharer.php?u=${enc(url)}`} rel="noopener">Facebook</a>
+        <a href={`https://twitter.com/intent/tweet?url=${enc(url)}&text=${enc(d.title)}`} rel="noopener">X</a>
+        <a href={`https://wa.me/?text=${enc(d.title + ' ' + url)}`} rel="noopener">WhatsApp</a>
+        <a href={`https://www.reddit.com/submit?url=${enc(url)}&title=${enc(d.title)}`} rel="noopener">Reddit</a>
+      </div>
+    </div>
+  </article>
+  {all.length > 1 && (
+    <section class="wrap more">
+      <h2>Keep reading</h2>
+      <Grid items={related(all, a)} />
+    </section>
+  )}
+</Base>
+<style>
+  .ph{max-width:860px;padding-top:36px}
+  .crumbs a{text-decoration:none}.crumbs a:hover{color:var(--red)}
+  .ph h1{font-size:clamp(36px,5.4vw,58px);margin:14px 0 14px}
+  .deck{font-size:21px;line-height:1.45;color:var(--soft);margin:0 0 16px}
+  .fig{max-width:1100px;margin:28px auto 0}
+  .fig figcaption{margin-top:8px}
+  .body{max-width:720px;padding-top:28px}
+  .toc{border:1px solid var(--line);background:var(--tint);padding:14px 18px;margin-bottom:24px;font-size:15px}
+  .toc summary{font-weight:600;cursor:pointer}
+  .toc ol{margin:10px 0 0;padding-left:20px}.toc a{text-decoration:none}.toc a:hover{color:var(--red)}
+  .prose :global(p){margin:0 0 1.2em}
+  .prose :global(p:first-of-type::first-letter){font-family:'Libre Caslon Display',serif;float:left;font-size:4.2em;line-height:.85;padding:6px 10px 0 0;color:var(--red)}
+  .prose :global(h2){font-size:32px;margin:1.6em 0 .5em}
+  .prose :global(h3){font-size:24px;margin:1.4em 0 .4em}
+  .prose :global(a){color:var(--red)}
+  .prose :global(blockquote){margin:1.6em 0;padding:0 0 0 20px;border-left:3px solid var(--red);font-style:italic;font-size:20px}
+  .prose :global(ul),.prose :global(ol){padding-left:22px;margin:0 0 1.2em}
+  .prose :global(li){margin-bottom:.4em}
+  .prose :global(table){border-collapse:collapse;width:100%;font-size:15px;display:block;overflow-x:auto}
+  .prose :global(th),.prose :global(td){border-bottom:1px solid var(--line);padding:8px;text-align:left}
+  .src{border-top:3px solid var(--ink);margin-top:40px;padding-top:12px}
+  .src h2{font-size:24px;margin-bottom:10px}.src ul{padding-left:20px;font-size:15px}.src a{overflow-wrap:anywhere}
+  .share{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:28px;font-size:14px}
+  .share span{font-weight:600;margin-right:4px}
+  .share a{text-decoration:none;border:1px solid var(--line);padding:10px 16px;border-radius:999px;font-weight:600}
+  .share a:hover{border-color:var(--red);color:var(--red)}
+  .more{margin-top:56px}.more h2{font-size:32px;border-top:3px solid var(--ink);padding-top:12px;margin-bottom:28px}
+</style>

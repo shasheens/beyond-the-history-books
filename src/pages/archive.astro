@@ -1,0 +1,22 @@
+---
+import Base from '../layouts/Base.astro';
+import { getArticles, categoryName, fmtDate } from '../lib/articles';
+const all = await getArticles();
+---
+<Base title="All stories" description="Every story published on the site, newest first.">
+  <section class="wrap arc">
+    <h1>All stories</h1>
+    <ol>
+      {all.map((a) => (
+        <li><span class="meta">{fmtDate(a.data.pubDate)}</span><a href={`/articles/${a.id}/`}>{a.data.title}</a><span class="kicker">{categoryName(a.data.category)}</span></li>
+      ))}
+    </ol>
+  </section>
+</Base>
+<style>
+  .arc{max-width:900px;padding-top:40px}.arc h1{font-size:48px;margin-bottom:24px}
+  ol{list-style:none;padding:0;margin:0}
+  li{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:16px;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--line)}
+  li a{font-size:19px;text-decoration:none}li a:hover{color:var(--red)}
+  @media(max-width:600px){li{grid-template-columns:1fr;gap:4px}}
+</style>

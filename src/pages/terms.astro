@@ -1,0 +1,9 @@
+---
+import Page from '../layouts/Page.astro';
+import { SITE } from '../site.config.mjs';
+---
+<Page title="Terms of use" description={`Terms for using the ${SITE.name} website.`}>
+  <p>The stories on {SITE.name} are written for general interest and education. We work hard to make them accurate, but history is often uncertain and sources can disagree, so we cannot guarantee every detail.</p>
+  <p>The text of our stories is our own work. You are welcome to share links to them. Please do not republish whole stories without permission. Images belong to their credited owners and are used under the licence shown with each image.</p>
+  <p>If you believe something on this site uses your work without permission, please <a href="/contact/">contact us</a> and we will review it promptly.</p>
+</Page>

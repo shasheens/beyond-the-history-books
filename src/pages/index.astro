@@ -1,0 +1,52 @@
+---
+import Base from '../layouts/Base.astro';
+import Card from '../components/Card.astro';
+import Grid from '../components/Grid.astro';
+import AdSlot from '../components/AdSlot.astro';
+import { getArticles } from '../lib/articles';
+import { SITE, CATEGORIES } from '../site.config.mjs';
+const all = await getArticles();
+const [lead, ...rest] = all;
+const latest = rest.slice(0, 12);
+const jsonLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: SITE.name, url: SITE.url, potentialAction: { '@type': 'SearchAction', target: `${SITE.url}/search/?q={q}`, 'query-input': 'required name=q' } };
+---
+<Base jsonLd={jsonLd}>
+  <section class="wrap hero">
+    <h1 class="sr">{SITE.name}: {SITE.tagline}</h1>
+    {lead ? <Card a={lead} lead /> : <p>No stories yet. The first one will appear here soon.</p>}
+  </section>
+  <AdSlot />
+  {latest.length > 0 && (
+    <section class="wrap sec">
+      <div class="head"><h2>Latest stories</h2><a class="ui more" href="/archive/">All stories</a></div>
+      <Grid items={latest} />
+    </section>
+  )}
+  <section class="band">
+    <div class="wrap cats">
+      {CATEGORIES.map((c) => (
+        <a class="cat" href={`/category/${c.slug}/`}>
+          <span class="disp cn">{c.name}</span>
+          <span class="cb">{c.blurb}</span>
+          <span class="ui meta">{all.filter((a) => a.data.category === c.slug).length} stories</span>
+        </a>
+      ))}
+    </div>
+  </section>
+</Base>
+<style>
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .hero{padding-top:clamp(24px,4vw,48px);padding-bottom:clamp(24px,4vw,48px);border-bottom:1px solid var(--line)}
+  .sec{padding-top:40px}
+  .head{display:flex;justify-content:space-between;align-items:baseline;border-top:3px solid var(--ink);padding-top:12px;margin-bottom:28px;gap:16px}
+  .head h2{font-size:32px}
+  .more{font-size:14px;font-weight:600;color:var(--red)}
+  .band{background:#111;color:#ecebe8;margin-top:64px;padding:48px 0}
+  .cats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+  .cat{display:flex;flex-direction:column;gap:8px;padding:24px;background:#1b1b1d;text-decoration:none;min-height:180px}
+  .cat:hover{background:#c8102e}
+  .cn{font-size:26px}.cb{color:#cfcdc8;font-size:15px;line-height:1.5;flex:1}
+  .cat .meta{color:#a9a8a4}.cat:hover .meta{color:#fff}
+  @media(max-width:900px){.cats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:520px){.cats{grid-template-columns:1fr}}
+</style>

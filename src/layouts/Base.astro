@@ -1,0 +1,119 @@
+---
+import { SITE, CATEGORIES } from '../site.config.mjs';
+interface Props {
+  title?: string;
+  description?: string;
+  image?: string;
+  type?: 'website' | 'article';
+  jsonLd?: Record<string, unknown>;
+  noindex?: boolean;
+}
+const { title, description = SITE.description, image, type = 'website', jsonLd, noindex = false } = Astro.props;
+const fullTitle = title ? `${title} | ${SITE.name}` : `${SITE.name}: ${SITE.tagline}`;
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
+const ogImage = image ? new URL(image, Astro.site).href : undefined;
+const path = Astro.url.pathname;
+---
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{fullTitle}</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href={canonical} />
+  {noindex && <meta name="robots" content="noindex" />}
+  <meta property="og:site_name" content={SITE.name} />
+  <meta property="og:type" content={type} />
+  <meta property="og:title" content={title ?? SITE.name} />
+  <meta property="og:description" content={description} />
+  <meta property="og:url" content={canonical} />
+  <meta property="og:locale" content="en_GB" />
+  {ogImage && <meta property="og:image" content={ogImage} />}
+  <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
+  <link rel="alternate" type="application/rss+xml" title={SITE.name} href="/rss.xml" />
+  <link rel="sitemap" href="/sitemap-index.xml" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <meta name="theme-color" content="#111111" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Display&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
+  {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+  {SITE.adsenseClient && <script async src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${SITE.adsenseClient}`} crossorigin="anonymous"></script>}
+  <style is:global>
+    /* VOICE  a serious, readable magazine of true strange stories, for UK, EU and US readers
+       IDEA   a museum's printed catalogue: white plates, black type, one red seal
+       PICTURE engraved night scenes drawn per story; lead story shown as a full-width plate
+       COLOUR white ground, near-black ink, British red #c8102e as the only accent; night #0f0f11
+       TYPE   Libre Caslon Display for titles, Source Serif 4 for reading, Inter for small UI
+       LAYOUT masthead, lead plate full width, then a 3/2/1 column grid; articles one 680px column */
+    :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f0f11);--ink:light-dark(#141414,#ecebe8);--soft:light-dark(#5b5b5b,#a9a8a4);--line:light-dark(#e6e4e0,#2a2a2e);--tint:light-dark(#f6f5f2,#18181b);--red:light-dark(#c8102e,#ff4d5e)}
+    :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+    *{box-sizing:border-box;min-width:0}
+    html{scroll-padding-top:80px}
+    body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 'Source Serif 4',Georgia,serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+    a{color:inherit}
+    img,svg{max-width:100%;display:block}
+    .wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+    .ui{font-family:Inter,system-ui,sans-serif}
+    h1,h2,h3,.disp{font-family:'Libre Caslon Display',Georgia,serif;font-weight:400;line-height:1.08;letter-spacing:-.01em;text-wrap:balance;margin:0}
+    .kicker{font:600 13px/1 Inter,system-ui,sans-serif;color:var(--red);text-decoration:none}
+    .meta{font:500 13px/1.4 Inter,system-ui,sans-serif;color:var(--soft)}
+    .skip{position:absolute;left:-999px}.skip:focus{left:16px;top:8px;background:var(--bg);padding:8px;z-index:9}
+    :focus-visible{outline:3px solid var(--red);outline-offset:2px}
+    .ad{margin:32px auto;min-height:120px;display:grid;place-items:center;border:1px dashed var(--line);color:var(--soft);font:500 12px Inter,sans-serif}
+    @media (prefers-reduced-motion:no-preference){.card .art{transition:transform .5s ease}.card:hover .art{transform:scale(1.03)}}
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <div class="wrap top">
+      <a href="/" class="brand disp" aria-label={`${SITE.name} home`}><span class="seal" aria-hidden="true"></span>{SITE.name}</a>
+      <form class="ui search" action="/search/" role="search">
+        <label for="q" class="skip">Search stories</label>
+        <input id="q" name="q" type="search" placeholder="Search stories" />
+      </form>
+    </div>
+    <nav class="wrap ui nav" aria-label="Categories">
+      <a href="/" aria-current={path === '/' ? 'page' : undefined}>Latest</a>
+      {CATEGORIES.map((c) => <a href={`/category/${c.slug}/`} aria-current={path.startsWith(`/category/${c.slug}/`) ? 'page' : undefined}>{c.name}</a>)}
+    </nav>
+  </header>
+  <main id="main"><slot /></main>
+  <footer class="foot">
+    <div class="wrap fgrid">
+      <div>
+        <p class="disp fname">{SITE.name}</p>
+        <p class="fdesc">{SITE.description}</p>
+      </div>
+      <nav class="ui flinks" aria-label="Site">
+        {CATEGORIES.map((c) => <a href={`/category/${c.slug}/`}>{c.name}</a>)}
+      </nav>
+      <nav class="ui flinks" aria-label="About">
+        <a href="/about/">About us</a><a href="/contact/">Contact</a><a href="/privacy/">Privacy policy</a><a href="/terms/">Terms</a><a href="/rss.xml">RSS feed</a>
+      </nav>
+    </div>
+    <p class="wrap meta copy">© {new Date().getFullYear()} {SITE.name}. Images are credited on each story.</p>
+  </footer>
+  <style>
+    .mast{border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:5}
+    .top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:14px;padding-bottom:10px;flex-wrap:wrap}
+    .brand{font-size:clamp(26px,3.4vw,36px);text-decoration:none;display:flex;align-items:center;gap:10px}
+    .seal{width:18px;height:18px;border-radius:50%;background:var(--red);box-shadow:0 0 0 3px var(--bg),0 0 0 4px var(--red)}
+    .search input{font:16px Inter,system-ui,sans-serif;padding:10px 14px;border:1px solid var(--line);border-radius:999px;background:var(--tint);color:var(--ink);width:min(260px,60vw)}
+    .nav{display:flex;gap:4px 22px;overflow-x:auto;padding-bottom:10px;font-size:14px;scrollbar-width:none}
+    .nav a{text-decoration:none;flex:none;padding:6px 0;border-bottom:2px solid transparent;font-weight:600}
+    .nav a[aria-current]{border-color:var(--red)}
+    .nav a:hover{color:var(--red)}
+    .foot{margin-top:72px;background:#111;color:#ecebe8;padding:48px 0 24px}
+    .fgrid{display:grid;grid-template-columns:2fr 1fr 1fr;gap:32px}
+    .fname{font-size:28px;margin:0 0 8px}
+    .fdesc{color:#bdbcb8;max-width:46ch;margin:0}
+    .flinks{display:flex;flex-direction:column;gap:10px;font-size:14px}
+    .flinks a{text-decoration:none;color:#ecebe8}.flinks a:hover{color:#ff4d5e}
+    .copy{margin-top:36px;color:#8f8e8a}
+    @media(max-width:720px){.fgrid{grid-template-columns:1fr 1fr}.fgrid>div:first-child{grid-column:1/-1}.mast{position:static}}
+  </style>
+</body>
+</html>

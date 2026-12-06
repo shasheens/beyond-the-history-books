@@ -1,0 +1,12 @@
+---
+import Page from '../layouts/Page.astro';
+import { SITE } from '../site.config.mjs';
+---
+<Page title="About us" description={`What ${SITE.name} is, how our stories are researched and how we correct mistakes.`}>
+  <p>{SITE.name} tells true stories from history’s strangest corners: unexplained disappearances, lost cities, forgotten turning points and the legends that grew around real events.</p>
+  <h2>How we write our stories</h2>
+  <p>Every story starts from published sources such as encyclopaedias, museum and archive pages, academic work and reputable news reports. We research a topic, then write our own original account of it. We never copy other publishers’ articles. Each story lists its sources at the end so you can read further and check the facts yourself.</p>
+  <p>We use AI writing tools to help research and draft stories. Every story passes our editorial checks for accuracy, originality and sourcing before it is published.</p>
+  <h2>Corrections</h2>
+  <p>History is full of disputed details. If you think we have something wrong, please tell us through our <a href="/contact/">contact page</a> and we will check and correct it.</p>
+</Page>

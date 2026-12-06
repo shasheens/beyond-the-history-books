@@ -1,0 +1,11 @@
+---
+import Card from './Card.astro';
+import type { Article } from '../lib/articles';
+const { items } = Astro.props as { items: Article[] };
+---
+<div class="grid">{items.map((a) => <Card a={a} />)}</div>
+<style>
+  .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px 32px}
+  @media(max-width:960px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:600px){.grid{grid-template-columns:1fr}}
+</style>

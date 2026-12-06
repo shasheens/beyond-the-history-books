@@ -1,0 +1,10 @@
+---
+import Page from '../layouts/Page.astro';
+import { SITE } from '../site.config.mjs';
+---
+<Page title="Contact" description={`How to get in touch with ${SITE.name}.`}>
+  <p>We would love to hear from you, whether it is a story suggestion, a correction or a question.</p>
+  <p>Email: <a href={`mailto:${SITE.contactEmail}`}>{SITE.contactEmail}</a></p>
+  {SITE.facebook && <p>Facebook: <a href={SITE.facebook}>{SITE.facebook}</a></p>}
+  <p>We read every message and usually reply within a few days.</p>
+</Page>

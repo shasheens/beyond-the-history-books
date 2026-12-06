@@ -1,0 +1,18 @@
+---
+import Page from '../layouts/Page.astro';
+import { SITE } from '../site.config.mjs';
+---
+<Page title="Privacy policy" description={`How ${SITE.name} handles your data and uses cookies.`}>
+  <p>Last updated: 6 December 2026</p>
+  <p>This policy explains what information {SITE.name} ("we") collects when you visit this website, and how it is used. We follow the UK GDPR and the EU General Data Protection Regulation.</p>
+  <h2>Information we collect</h2>
+  <p>We do not ask you to create an account and we do not collect your name or email address unless you email us. Our hosting provider keeps standard server logs (such as IP address, browser type and pages visited) for security and to keep the site running.</p>
+  <h2>Cookies and advertising</h2>
+  <p>We may show adverts served by Google. Google and its partners use cookies to serve ads based on your previous visits to this and other websites. You can opt out of personalised advertising at <a href="https://www.google.com/settings/ads">Google Ads Settings</a>, and learn more at <a href="https://policies.google.com/technologies/partner-sites">How Google uses information from sites that use its services</a>. Visitors in the UK and EEA are asked for consent before personalised ads or non-essential cookies are used.</p>
+  <h2>Analytics</h2>
+  <p>We may use privacy-friendly analytics to count visits and see which stories are popular. This data is aggregated and is not used to identify you.</p>
+  <h2>Your rights</h2>
+  <p>You have the right to ask what personal data we hold about you, and to have it corrected or deleted. Email <a href={`mailto:${SITE.contactEmail}`}>{SITE.contactEmail}</a>. You can also complain to the UK Information Commissioner’s Office (ico.org.uk) or your local data protection authority.</p>
+  <h2>Links to other websites</h2>
+  <p>Our stories link to sources on other websites. We are not responsible for their content or privacy practices.</p>
+</Page>

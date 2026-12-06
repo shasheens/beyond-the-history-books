@@ -1,0 +1,27 @@
+---
+import Base from '../../layouts/Base.astro';
+import Grid from '../../components/Grid.astro';
+import AdSlot from '../../components/AdSlot.astro';
+import { getArticles } from '../../lib/articles';
+import { CATEGORIES } from '../../site.config.mjs';
+export function getStaticPaths() {
+  return CATEGORIES.map((c) => ({ params: { cat: c.slug }, props: { c } }));
+}
+const { c } = Astro.props;
+const items = (await getArticles()).filter((a) => a.data.category === c.slug);
+---
+<Base title={`${c.name} stories`} description={`${c.blurb} True ${c.name.toLowerCase()} stories, researched and sourced.`}>
+  <section class="wrap ch">
+    <h1>{c.name}</h1>
+    <p>{c.blurb}</p>
+  </section>
+  <section class="wrap">
+    {items.length ? <Grid items={items} /> : <p class="meta">New {c.name.toLowerCase()} stories are on their way.</p>}
+  </section>
+  <AdSlot />
+</Base>
+<style>
+  .ch{padding-top:40px;padding-bottom:32px}
+  .ch h1{font-size:clamp(40px,6vw,64px)}
+  .ch p{color:var(--soft);font-size:19px;max-width:56ch;margin:10px 0 0}
+</style>

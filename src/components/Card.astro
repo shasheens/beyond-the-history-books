@@ -1,0 +1,26 @@
+---
+import Cover from './Cover.astro';
+import { categoryName, fmtDate, readingTime, type Article } from '../lib/articles';
+interface Props { a: Article; lead?: boolean }
+const { a, lead = false } = Astro.props;
+const href = `/articles/${a.id}/`;
+---
+<article class:list={['card', { lead }]}>
+  <a href={href} class="pic" tabindex="-1" aria-hidden="true"><Cover slug={a.id} category={a.data.category} image={a.data.image} eager={lead} /></a>
+  <div class="txt">
+    <a class="kicker" href={`/category/${a.data.category}/`}>{categoryName(a.data.category)}</a>
+    {lead ? <h2 class="t"><a href={href}>{a.data.title}</a></h2> : <h3 class="t"><a href={href}>{a.data.title}</a></h3>}
+    <p class="d">{a.data.description}</p>
+    <p class="meta"><time datetime={a.data.pubDate.toISOString()}>{fmtDate(a.data.pubDate)}</time> · {readingTime(a.body)} min read</p>
+  </div>
+</article>
+<style>
+  .card{display:flex;flex-direction:column;gap:14px}
+  .t{font-size:24px;margin:8px 0 6px}
+  .t a{text-decoration:none}.t a:hover{color:var(--red)}
+  .d{margin:0 0 8px;color:var(--soft);font-size:16px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .lead{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:center}
+  .lead .t{font-size:clamp(32px,4.2vw,52px)}
+  .lead .d{font-size:18px;-webkit-line-clamp:4;color:var(--ink)}
+  @media(max-width:760px){.lead{grid-template-columns:1fr}}
+</style>

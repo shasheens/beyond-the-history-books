@@ -1,0 +1,14 @@
+---
+import { coverSvg } from '../lib/cover';
+interface Props { slug: string; category: string; image?: { src: string; alt: string }; eager?: boolean }
+const { slug, category, image, eager = false } = Astro.props;
+---
+<div class="art">
+  {image
+    ? <img src={image.src} alt={image.alt} loading={eager ? 'eager' : 'lazy'} decoding="async" width="1200" height="675" />
+    : <Fragment set:html={coverSvg(slug, category)} />}
+</div>
+<style>
+  .art{aspect-ratio:16/9;overflow:hidden;background:var(--tint)}
+  .art :global(img),.art :global(svg){width:100%;height:100%;object-fit:cover}
+</style>

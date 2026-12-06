@@ -1,0 +1,192 @@
+// Daily pipeline: find a topic, write an original article, check it, publish it.
+// Run:  ANTHROPIC_API_KEY=... node scripts/publish.mjs        (set DRY_RUN=1 to print instead of saving)
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runGate, parseArticle } from './seo-gate.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ART_DIR = path.join(ROOT, 'src/content/articles');
+const STATE = path.join(ROOT, 'data/topics.json');
+const MODEL = process.env.MODEL || 'claude-sonnet-5-5';
+const PER_RUN = Number(process.env.ARTICLES_PER_RUN || 1);
+const DRY = !!process.env.DRY_RUN;
+const UA = 'ArticleBot/1.0 (+https://beyondthehistorybooks.com; contact via site)';
+const CATS = ['people', 'history', 'mysteries', 'legends', 'lost-places'];
+
+// Search ideas that fit the site. One is picked per run, rotating through the year.
+const QUERIES = {
+  mysteries: ['unsolved disappearance', 'unexplained shipwreck mystery', 'unsolved murder historic', 'ghost ship abandoned', 'cold case historical mystery', 'missing expedition lost', 'mysterious death historical figure', 'unidentified historical crime'],
+  history: ['turning point battle history', 'forgotten historical event', 'ancient civilization collapse', 'historic disaster fire flood', 'medieval history event', 'revolution uprising history', 'historic treaty betrayal', 'espionage World War II operation'],
+  people: ['forgotten pioneering woman history', 'explorer expedition survived', 'inventor overlooked history', 'historical figure remarkable life', 'resistance fighter World War II', 'scientist forgotten discovery', 'queen empress historical', 'abolitionist reformer'],
+  legends: ['legend folklore historical origin', 'mythical creature folklore origin', 'king arthur legend history', 'curse legend historical', 'lost treasure legend'],
+  'lost-places': ['lost city archaeological', 'abandoned ghost town history', 'sunken city', 'ruins ancient abandoned', 'underground city historic'],
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function getJson(url) {
+  const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept': 'application/json' } });
+  if (!r.ok) throw new Error(`${r.status} ${url}`);
+  return r.json();
+}
+const slugify = (s) => s.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').split('-').slice(0, 9).join('-');
+const q = (s) => JSON.stringify(String(s)); // YAML-safe string
+
+function existingArticles() {
+  return fs.readdirSync(ART_DIR).filter((f) => f.endsWith('.md')).map((f) => {
+    const a = parseArticle(fs.readFileSync(path.join(ART_DIR, f), 'utf8'));
+    return { id: f.replace(/\.md$/, ''), title: a?.fm.title, keyword: a?.fm.keyword, category: a?.fm.category };
+  });
+}
+function loadState() { try { return JSON.parse(fs.readFileSync(STATE, 'utf8')); } catch { return { used: [], rejected: [] }; } }
+function saveState(s) { fs.mkdirSync(path.dirname(STATE), { recursive: true }); fs.writeFileSync(STATE, JSON.stringify(s, null, 1)); }
+
+async function pickTopic(state, existing) {
+  const day = Math.floor(Date.now() / 864e5);
+  const cats = Object.keys(QUERIES);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const cat = cats[(day + attempt) % cats.length];
+    const list = QUERIES[cat];
+    const query = list[(day * 3 + attempt) % list.length];
+    const res = await getJson(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&srlimit=30&format=json&origin=*`);
+    const skip = new Set([...state.used, ...state.rejected].map((x) => x.toLowerCase()));
+    for (const hit of res.query.search) {
+      if (skip.has(hit.title.toLowerCase())) continue;
+      if (/^(list of|timeline|outline)/i.test(hit.title)) continue;
+      const have = existing.some((e) => e.keyword && e.keyword.toLowerCase() === hit.title.toLowerCase());
+      if (have) continue;
+      const ex = await getJson(`https://en.wikipedia.org/w/api.php?action=query&prop=extracts|extlinks|pageimages&explaintext=1&exlimit=1&ellimit=60&piprop=name&titles=${encodeURIComponent(hit.title)}&format=json&origin=*`);
+      const page = Object.values(ex.query.pages)[0];
+      const text = (page.extract || '').slice(0, 14000);
+      if (text.length < 4000) { state.rejected.push(hit.title); continue; } // too thin to write 1,000+ words from
+      return { title: hit.title, category: cat, text, page };
+    }
+  }
+  throw new Error('No suitable topic found');
+}
+
+const GOOD_HOSTS = /(britannica\.com|smithsonianmag\.com|history\.com|bbc\.co\.uk|bbc\.com|nationalgeographic\.com|nps\.gov|loc\.gov|archives\.gov|nationalarchives\.gov\.uk|rmg\.co\.uk|hrp\.org\.uk|britishmuseum\.org|\.ac\.uk|\.edu|worldhistory\.org|historic-uk\.com|nationaltrust\.org\.uk|english-heritage\.org\.uk|jstor\.org|nature\.com|science\.org)/i;
+async function extraSources(page) {
+  const out = [];
+  for (const l of page.extlinks || []) {
+    const url = l['*'];
+    if (!/^https:/.test(url) || !GOOD_HOSTS.test(new URL(url).hostname)) continue;
+    try { const r = await fetch(url, { method: 'HEAD', headers: { 'User-Agent': UA }, redirect: 'follow', signal: AbortSignal.timeout(8000) }); if (r.ok) out.push({ title: new URL(url).hostname.replace(/^www\./, '') + ' – further reading', url }); } catch {}
+    if (out.length >= 2) break;
+  }
+  return out;
+}
+
+async function findImage(page) {
+  if (!page.pageimage) return null;
+  try {
+    const file = 'File:' + page.pageimage;
+    const info = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&titles=${encodeURIComponent(file)}&prop=imageinfo&iiprop=extmetadata|url&format=json&origin=*`);
+    const ii = Object.values(info.query.pages)[0].imageinfo?.[0];
+    if (!ii) return null; // not on Commons (could be a restricted local file)
+    const m = ii.extmetadata || {};
+    const lic = (m.LicenseShortName?.value || '').trim();
+    if (!/(public domain|^pd|cc0|cc by(-sa)? [0-9])/i.test(lic)) return null;
+    const credit = (m.Artist?.value || 'Wikimedia Commons').replace(/<[^>]+>/g, '').trim().slice(0, 80) || 'Wikimedia Commons';
+    return { src: `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(page.pageimage)}?width=1200`, credit, creditUrl: ii.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(file)}`, license: lic };
+  } catch { return null; }
+}
+
+async function callClaude(system, user) {
+  for (let i = 0; i < 3; i++) {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: MODEL, max_tokens: 8000, system, messages: [{ role: 'user', content: user }] }),
+    });
+    if (r.ok) { const j = await r.json(); return j.content.map((c) => c.text || '').join(''); }
+    if (r.status === 429 || r.status >= 500) { await sleep(5000 * (i + 1)); continue; }
+    throw new Error(`Claude API ${r.status}: ${await r.text()}`);
+  }
+  throw new Error('Claude API unavailable');
+}
+
+const SYSTEM = `You are a careful history writer for an English-language website read in the UK, Europe and the USA. You write original, accurate, engaging articles in clear British English for general readers.
+Rules:
+- Use ONLY facts found in the SOURCE TEXT provided. Never invent names, dates, numbers or quotations. If sources disagree or something is uncertain, say so plainly.
+- Write entirely in your own words and your own sentence structure. Never copy sentences or long phrases from the source.
+- Do not add a sources list or conclusion heading titled "Conclusion". The site adds sources itself.
+- Tone: vivid but sober. No clichés such as "delve", "tapestry", "rich history", "in conclusion", "it is important to note".
+- Output ONLY a JSON object, no prose around it.`;
+
+function userPrompt(topic, existing, feedback) {
+  const links = existing.slice(0, 12).map((e) => `- /articles/${e.id}/  (${e.title})`).join('\n') || '(none yet)';
+  return `Write one article about: ${topic.title}
+Suggested category: ${topic.category} (choose one of: ${CATS.join(', ')})
+
+SOURCE TEXT (Wikipedia, for facts only):
+"""
+${topic.text}
+"""
+
+Requirements:
+- 1,250 to 1,500 words in the body.
+- "title": 45 to 62 characters, includes the main keyword, intriguing but honest.
+- "description": 135 to 158 characters, a plain summary that makes someone want to read.
+- "keyword": the main search phrase (2 to 4 words), e.g. "Mary Celeste". It must appear in the title, in the first paragraph and in one ## heading.
+- "body": Markdown. Open with a hook paragraph (no heading before it). Then 5 to 8 "## " section headings with short paragraphs. Use at most one bulleted list. Do not use an H1.
+- If the list below has relevant articles, link 2 of them naturally inside the text using markdown, for example [the Great Fire](/articles/example/). Use only these paths:
+${links}
+- "tags": 3 to 5 short tags. "image_alt": a factual alt text describing what the lead image of this topic probably shows (e.g. portrait of the subject, the ship, the ruins); keep it generic and accurate.
+${feedback ? `\nYour previous attempt failed these checks, fix them:\n${feedback}\n` : ''}
+JSON shape: {"title":"","description":"","keyword":"","category":"","tags":[],"image_alt":"","body":""}`;
+}
+
+function extractJson(s) { const a = s.indexOf('{'), b = s.lastIndexOf('}'); return JSON.parse(s.slice(a, b + 1)); }
+
+function buildMarkdown(j, topic, sources, image, date) {
+  const cat = CATS.includes(j.category) ? j.category : topic.category;
+  const fm = ['---', `title: ${q(j.title)}`, `description: ${q(j.description)}`, `keyword: ${q(j.keyword)}`, `category: ${cat}`, `tags: ${JSON.stringify(j.tags || [])}`, `pubDate: ${date}`];
+  if (image) fm.push('image:', `  src: ${q(image.src)}`, `  alt: ${q(j.image_alt || topic.title)}`, `  credit: ${q(image.credit)}`, `  creditUrl: ${q(image.creditUrl)}`, `  license: ${q(image.license)}`);
+  fm.push('sources:');
+  for (const s of sources) fm.push(`  - title: ${q(s.title)}`, `    url: ${q(s.url)}`);
+  fm.push('---', '', j.body.trim(), '');
+  return fm.join('\n');
+}
+
+async function publishOne(state) {
+  const existing = existingArticles();
+  const topic = await pickTopic(state, existing);
+  console.log(`Topic: ${topic.title} (${topic.category})`);
+  const wikiUrl = `https://en.wikipedia.org/wiki/${encodeURIComponent(topic.title.replace(/ /g, '_'))}`;
+  const sources = [{ title: `${topic.title} – Wikipedia`, url: wikiUrl }, ...(await extraSources(topic.page))];
+  const image = await findImage(topic.page);
+  const date = new Date().toISOString().slice(0, 10);
+  let feedback = '';
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const raw = await callClaude(SYSTEM, userPrompt(topic, existing, feedback));
+    let j; try { j = extractJson(raw); } catch { feedback = 'The output was not valid JSON.'; continue; }
+    const md = buildMarkdown(j, topic, sources, image, date);
+    const res = runGate(md, { sourceText: topic.text, existing });
+    console.log(`Attempt ${attempt}: ${res.pass ? 'PASS' : 'FAIL'} (${res.words} words)`);
+    if (res.pass) {
+      const slug = slugify(j.title);
+      if (!DRY) { fs.writeFileSync(path.join(ART_DIR, `${slug}.md`), md); state.used.push(topic.title); saveState(state); }
+      else console.log(md.slice(0, 1500));
+      console.log(`Published: ${slug}`);
+      return true;
+    }
+    const bad = res.results.filter((r) => !r.ok);
+    feedback = bad.map((r) => `- ${r.name}: ${r.detail || ''}`).join('\n');
+    console.log(feedback);
+  }
+  state.rejected.push(topic.title); // held back: not published
+  if (!DRY) saveState(state);
+  console.log(`Held back, not published: ${topic.title}`);
+  return false;
+}
+
+async function main() {
+  if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY is not set');
+  const state = loadState();
+  let done = 0, tries = 0;
+  while (done < PER_RUN && tries < PER_RUN + 3) { tries++; if (await publishOne(state)) done++; }
+  console.log(`${done} article(s) published`);
+}
+if (process.argv[1] && process.argv[1].endsWith('publish.mjs')) main().catch((e) => { console.error(e); process.exit(1); });
+export { buildMarkdown, slugify, extractJson };

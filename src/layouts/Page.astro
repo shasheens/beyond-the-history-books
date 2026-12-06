@@ -1,0 +1,11 @@
+---
+import Base from './Base.astro';
+const { title, description } = Astro.props;
+---
+<Base title={title} description={description}>
+  <article class="wrap pg"><h1>{title}</h1><div class="prose"><slot /></div></article>
+</Base>
+<style>
+  .pg{max-width:760px;padding-top:40px}.pg h1{font-size:clamp(38px,5vw,54px);margin-bottom:24px}
+  .prose :global(h2){font-size:28px;margin:1.5em 0 .4em}.prose :global(a){color:var(--red)}
+</style>
