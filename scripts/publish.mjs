@@ -201,9 +201,10 @@ async function anthropicOnce(system, user) {
   const j = await r.json();
   return j.content.map((c) => c.text || '').join('');
 }
+const deadModels = new Set();
 async function tryModels(name, models, once, system, user, json) {
   let lastErr;
-  for (const m of models) { try { return await once(m, system, user, json); } catch (e) { lastErr = e; console.log(`(${name} ${m} failed: ${e.message})`); if (e.status === 401 || e.status === 403) break; } }
+  for (const m of models.filter((x) => !deadModels.has(x))) { try { return await once(m, system, user, json); } catch (e) { lastErr = e; if (e.status === 404) deadModels.add(m); console.log(`(${name} ${m} failed: ${e.message})`); if (e.status === 401 || e.status === 403) break; } }
   throw lastErr;
 }
 const PROVIDERS = {
@@ -215,13 +216,14 @@ function httpError(name, r) { const e = new Error(`${name} API ${r.status}`); e.
 const ORDER = (process.env.LLM_PROVIDERS || 'gemini,groq,anthropic').split(',').map((x) => x.trim()).filter((n) => PROVIDERS[n]);
 const active = () => ORDER.filter((n) => PROVIDERS[n].key());
 
+const down = new Set(); // a provider that failed is skipped for the rest of this run
 async function callLLM(system, user, json = true) {
   const errors = [];
-  for (const name of active()) {
+  for (const name of active().filter((n) => !down.has(n))) {
     for (let i = 0; i < 2; i++) {
       try { const out = await PROVIDERS[name].run(system, user, json); if (out && out.trim()) { console.log(`(text by ${name})`); lastProvider = name; return out; } throw new Error('empty reply'); }
       catch (e) {
-        errors.push(`${name}: ${e.message}`); console.log(`(${name} failed: ${e.message})`);
+        errors.push(`${name}: ${e.message}`); console.log(`(${name} failed: ${e.message})`); if (e.status !== 429) down.add(name); // rate limits may clear; other errors will not within minutes
         if (e.status === 429 || e.status >= 500) await sleep(8000 * (i + 1)); else break; // bad key / bad model: go to the next provider
       }
     }
