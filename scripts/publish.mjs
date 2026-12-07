@@ -212,7 +212,7 @@ const PROVIDERS = {
   groq: { key: () => process.env.GROQ_API_KEY, async run(system, user, json) { const m = process.env.GROQ_MODEL ? [process.env.GROQ_MODEL] : await discover('groq'); return tryModels('groq', m, groqOnce, system, user, json); } },
   anthropic: { key: () => process.env.ANTHROPIC_API_KEY, run: (system, user) => anthropicOnce(system, user) },
 };
-function httpError(name, r) { const e = new Error(`${name} API ${r.status}`); e.status = r.status; r.clone().text().then((t) => console.log(`(${name} error body: ${t.slice(0, 300).replace(/\s+/g, ' ')})`)).catch(() => {}); return e; }
+function httpError(name, r) { const e = new Error(`${name} API ${r.status}`); e.status = r.status; e.retryAfter = Number(r.headers.get('retry-after')) || 0; r.clone().text().then((t) => console.log(`(${name} error body: ${t.slice(0, 300).replace(/\s+/g, ' ')})`)).catch(() => {}); return e; }
 const ORDER = (process.env.LLM_PROVIDERS || 'gemini,groq,anthropic').split(',').map((x) => x.trim()).filter((n) => PROVIDERS[n]);
 const active = () => ORDER.filter((n) => PROVIDERS[n].key());
 
@@ -220,11 +220,13 @@ const down = new Set(); // a provider that failed is skipped for the rest of thi
 async function callLLM(system, user, json = true) {
   const errors = [];
   for (const name of active().filter((n) => !down.has(n))) {
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 5; i++) {
       try { const out = await PROVIDERS[name].run(system, user, json); if (out && out.trim()) { console.log(`(text by ${name})`); lastProvider = name; return out; } throw new Error('empty reply'); }
       catch (e) {
-        errors.push(`${name}: ${e.message}`); console.log(`(${name} failed: ${e.message})`); if (e.status !== 429) down.add(name); // rate limits may clear; other errors will not within minutes
-        if (e.status === 429 || e.status >= 500) await sleep(8000 * (i + 1)); else break; // bad key / bad model: go to the next provider
+        errors.push(`${name}: ${e.message}`); console.log(`(${name} failed: ${e.message})`);
+        // Groq limits tokens per minute: wait as long as it asks, then try again. Anything else: give up on this service for this run.
+        if (e.status === 429 && name === 'groq' && i < 4) { const wait = Math.min(65, Math.max(15, e.retryAfter || 20)); console.log(`(waiting ${wait}s)`); await sleep(wait * 1000); continue; }
+        down.add(name); break;
       }
     }
   }
