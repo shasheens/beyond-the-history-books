@@ -184,7 +184,7 @@ async function groqOnce(model, system, user, json = true) {
   const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST', headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'content-type': 'application/json' }, signal: AbortSignal.timeout(T), body: JSON.stringify(body),
   });
-  if (!r.ok) throw httpError('Groq', r);
+  if (!r.ok) { const e = httpError('Groq', r); e.daily = /per day|TPD/i.test(await r.clone().text()); throw e; } // a daily limit will not clear in minutes
   const j = await r.json();
   const out = j.choices?.[0]?.message?.content || '';
   if (!out.trim()) throw new Error('empty reply (finish: ' + j.choices?.[0]?.finish_reason + ')');
@@ -225,7 +225,7 @@ async function callLLM(system, user, json = true) {
       catch (e) {
         errors.push(`${name}: ${e.message}`); console.log(`(${name} failed: ${e.message})`);
         // Groq limits tokens per minute: wait as long as it asks, then try again. Anything else: give up on this service for this run.
-        if (e.status === 429 && name === 'groq' && i < 4) { const wait = Math.min(65, Math.max(15, e.retryAfter || 20)); console.log(`(waiting ${wait}s)`); await sleep(wait * 1000); continue; }
+        if (e.status === 429 && name === 'groq' && !e.daily && i < 4) { const wait = Math.min(65, Math.max(15, e.retryAfter || 20)); console.log(`(waiting ${wait}s)`); await sleep(wait * 1000); continue; }
         down.add(name); break;
       }
     }
