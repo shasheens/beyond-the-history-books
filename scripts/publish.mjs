@@ -294,6 +294,7 @@ JSON shape: {"title":"","description":"","keyword":"","category":"","tags":[],"i
 }
 
 // ---- Write the article in parts (outline, intro, one call per section). Small models then reach the full length. ----
+const kwFor = (topic) => topic.title.replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
 function outlinePrompt(topic, feedback) {
   return `Plan one article about: ${topic.title}
 Suggested category: ${topic.category} (choose one of: ${CATS.join(', ')})
@@ -304,8 +305,8 @@ ${topic.text}
 """
 
 Return JSON only:
-{"title":"45-62 characters, contains the keyword, intriguing but honest","description":"135-158 characters plain summary","keyword":"2-4 word main search phrase, e.g. Mary Celeste","category":"","tags":["3 to 5 short tags"],"image_alt":"short factual alt text","image_prompt":"one sentence describing a generic atmospheric scene for an illustration, never a portrait or real person","intro_brief":"what the opening hook should cover","sections":[{"heading":"...","brief":"which facts from the source this section covers"}]}
-Rules: exactly 6 sections in a sensible order (background, the main events, evidence or explanations, aftermath, legacy). The exact keyword must appear inside one section heading. Headings are plain, specific and under 70 characters. Use only facts present in the source.${feedback ? `\nFix these problems from the last attempt:\n${feedback}` : ''}`;
+{"title":"45-62 characters, contains the keyword, intriguing but honest","description":"135-158 characters plain summary","keyword":"${kwFor(topic)}","category":"","tags":["3 to 5 short tags"],"image_alt":"short factual alt text","image_prompt":"one sentence describing a generic atmospheric scene for an illustration, never a portrait or real person","intro_brief":"what the opening hook should cover","sections":[{"heading":"...","brief":"which facts from the source this section covers"}]}
+Rules: the title MUST contain the exact phrase "${kwFor(topic)}" and the keyword value must be exactly that phrase. Exactly 6 sections in a sensible order (background, the main events, evidence or explanations, aftermath, legacy). The exact keyword must appear inside one section heading. Headings are plain, specific and under 70 characters. Use only facts present in the source.${feedback ? `\nFix these problems from the last attempt:\n${feedback}` : ''}`;
 }
 function partPrompt(topic, kind, brief, keyword, words, doneSoFar) {
   return `Write ${kind} of an article about "${topic.title}" for general readers in the UK, Europe and the USA.
@@ -334,16 +335,24 @@ async function writeSectioned(topic, existing, feedback) {
   const outline = extractJson(await callLLM(SYSTEM, outlinePrompt(topic, feedback)));
   if (!outline.sections || outline.sections.length < 4) throw new Error('outline had too few sections');
   const secs = outline.sections.slice(0, 7);
-  const kw = outline.keyword;
+  const kw = kwFor(topic);
+  outline.keyword = kw;
+  if (!outline.title.toLowerCase().includes(kw.toLowerCase())) { let t = `${kw}: ${outline.title}`; while (t.length > 64 && t.includes(' ')) t = t.replace(/\s+\S+$/, ''); outline.title = t; }
   const expand = /word count/i.test(feedback || '') ? 1.25 : 1;
   const parts = []; const said = [];
   const intro = clean(await callLLM('You are a careful history writer. Output plain text only.', partPrompt(topic, 'the opening hook', outline.intro_brief || 'a gripping start that frames the story', kw, [Math.round(140 * expand), Math.round(180 * expand)], ''), false));
-  parts.push(intro); said.push(outline.intro_brief || 'the hook');
+  let intro2 = intro;
+  if (!intro.toLowerCase().includes(kw.toLowerCase())) {
+    intro2 = clean(await callLLM('You are a careful history writer. Output plain text only.', partPrompt(topic, 'the opening hook', `${outline.intro_brief || 'a gripping start'}. Start the first sentence with the words "${kw}".`, kw, [140, 180], ''), false));
+    if (!intro2.toLowerCase().includes(kw.toLowerCase())) intro2 = `${kw} is one of the stories worth knowing properly. ` + intro2;
+  }
+  parts.push(intro2); said.push(outline.intro_brief || 'the hook');
   for (const sec of secs) {
     await sleep(Number(process.env.PART_PAUSE_MS || 3000));
     const txt = clean(await callLLM('You are a careful history writer. Output plain text only.', partPrompt(topic, `the section titled "${sec.heading}"`, sec.brief, kw, [Math.round(210 * expand), Math.round(270 * expand)], said.join('; ')), false));
     parts.push(`## ${sec.heading.replace(/^#+\s*/, '')}\n\n${txt}`); said.push(sec.brief);
   }
+  if (!secs.some((x) => x.heading.toLowerCase().includes(kw.toLowerCase()))) { const i = parts.findIndex((x, n) => n === 2) ; if (i > 0) parts[i] = parts[i].replace(/^## (.*)$/m, (m, h) => `## ${kw}: ${h}`.slice(0, 80)); }
   const body = parts.join('\n\n') + keepReading(existing, outline.category, outline.tags);
   return { ...outline, body };
 }
