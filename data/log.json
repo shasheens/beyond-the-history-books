@@ -1,1 +1,23 @@
-[]
+[
+ {
+  "at": "2026-12-07T10:30:16.229Z",
+  "status": "held back",
+  "topic": "Angkor",
+  "provider": "groq",
+  "reason": "The previous attempt broke: No text provider worked: "
+ },
+ {
+  "at": "2026-12-07T10:30:14.787Z",
+  "status": "held back",
+  "topic": "Herculaneum",
+  "provider": "groq",
+  "reason": "The previous attempt broke: No text provider worked: "
+ },
+ {
+  "at": "2026-12-07T10:30:13.323Z",
+  "status": "held back",
+  "topic": "Machu Picchu",
+  "provider": "groq",
+  "reason": "The previous attempt broke: No text provider worked: groq: Groq API 429 | groq: Groq API 429 | groq: Groq API 429 | groq: Groq API 429 | groq: Groq API 429"
+ }
+]
