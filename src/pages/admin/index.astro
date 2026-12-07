@@ -1,0 +1,70 @@
+---
+import fs from 'node:fs';
+import Base from '../../layouts/Base.astro';
+import { getArticles, categoryName, fmtDate } from '../../lib/articles';
+import { runGate } from '../../../scripts/seo-gate.mjs';
+const all = await getArticles();
+const rows = all.map((a) => {
+  const md = fs.readFileSync(`src/content/articles/${a.id}.md`, 'utf8');
+  const g = runGate(md, { existing: [] });
+  return { a, words: g.words, pass: g.pass, fails: g.results.filter((r) => !r.ok).map((r) => r.name) };
+});
+let log = [];
+try { log = JSON.parse(fs.readFileSync('data/log.json', 'utf8')); } catch {}
+let topics = { used: [], rejected: [] };
+try { topics = JSON.parse(fs.readFileSync('data/topics.json', 'utf8')); } catch {}
+let seeds = {};
+try { seeds = JSON.parse(fs.readFileSync('data/seeds.json', 'utf8')); } catch {}
+const seedTotal = Object.values(seeds).flat().length;
+const left = Math.max(0, seedTotal - topics.used.length - topics.rejected.length);
+const byCat = Object.fromEntries(['people','history','mysteries','legends','lost-places'].map((c) => [c, all.filter((x) => x.data.category === c).length]));
+const total = rows.reduce((n, r) => n + r.words, 0);
+const repo = 'https://github.com/shasheens/beyond-the-history-books';
+---
+<Base title="Dashboard" noindex>
+  <section class="wrap d">
+    <h1>Dashboard</h1>
+    <p class="meta">Private overview for the site owner. This page is hidden from Google and rebuilt every time an article is added.</p>
+    <div class="stats">
+      <div><b>{all.length}</b><span>articles published</span></div>
+      <div><b>{total.toLocaleString('en-GB')}</b><span>words in total</span></div>
+      <div><b>{log.filter((l) => l.status === 'held back').length}</b><span>held back by quality check</span></div>
+      <div><b>{left}</b><span>topics left in the list</span></div>
+    </div>
+    <h2>Controls</h2>
+    <ul class="ctl">
+      <li><a href={`${repo}/actions/workflows/daily.yml`}>Write an article now</a>: open it, press <i>Run workflow</i>.</li>
+      <li><a href={`${repo}/actions`}>Run history and errors</a></li>
+      <li><a href={`${repo}/tree/main/src/content/articles`}>Edit or delete an article</a>: open the file, use the pencil or bin icon.</li>
+      <li><a href={`${repo}/edit/main/data/seeds.json`}>Add topics to the list</a></li>
+      <li><a href={`${repo}/edit/main/src/site.config.mjs`}>Change site name, address and AdSense id</a></li>
+      <li>To pause daily articles, open the workflow above, then <i>… → Disable workflow</i>.</li>
+    </ul>
+    <h2>Published articles</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Article</th><th>Category</th><th>Date</th><th class="n">Words</th><th>Quality check</th></tr></thead>
+      <tbody>{rows.map((r) => (
+        <tr><td><a href={`/articles/${r.a.id}/`}>{r.a.data.title}</a></td><td>{categoryName(r.a.data.category)}</td><td class="nw">{fmtDate(r.a.data.pubDate)}</td><td class="n">{r.words}</td><td>{r.pass ? 'Passed' : `Needs a look: ${r.fails.join(', ')}`}</td></tr>
+      ))}</tbody>
+    </table></div>
+    <h2>Recent automatic runs</h2>
+    {log.length === 0 ? <p>No automatic run has finished yet. The first one is due at 14:47 Sri Lanka time.</p> : (
+      <div class="scroll"><table>
+        <thead><tr><th>When (UTC)</th><th>Topic</th><th>Result</th><th>AI used</th><th>Details</th></tr></thead>
+        <tbody>{log.slice(0, 30).map((l) => (
+          <tr><td class="nw">{l.at.slice(0, 16).replace('T', ' ')}</td><td>{l.topic}</td><td>{l.status}</td><td>{l.provider || ''}</td><td>{l.status === 'published' ? `${l.words} words, attempt ${l.attempts}` : l.reason || ''}</td></tr>
+        ))}</tbody>
+      </table></div>
+    )}
+    <h2>By category</h2>
+    <p>{Object.entries(byCat).map(([c, n]) => `${categoryName(c)}: ${n}`).join(' · ')}</p>
+  </section>
+</Base>
+<style>
+  .d{padding-top:36px;max-width:1000px}.d h1{font-size:48px;margin-bottom:8px}.d h2{font-size:26px;margin:36px 0 12px;border-top:3px solid var(--ink);padding-top:10px}
+  .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:20px}
+  .stats div{background:var(--tint);padding:16px;border:1px solid var(--line)}.stats b{display:block;font:400 34px/1 'Libre Caslon Display',serif}.stats span{font:500 13px Inter,sans-serif;color:var(--soft)}
+  .ctl{padding-left:20px}.ctl li{margin-bottom:6px}.ctl a{color:var(--red)}
+  .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font:14px/1.4 Inter,sans-serif}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}.n{text-align:right}.nw{white-space:nowrap}
+  @media(max-width:700px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>

@@ -23,6 +23,9 @@ const QUERIES = {
   'lost-places': ['lost city archaeological', 'abandoned ghost town history', 'sunken city', 'ruins ancient abandoned', 'underground city historic'],
 };
 
+const LOG = path.join(ROOT, 'data/log.json');
+let lastProvider = '';
+function logRun(entry) { if (DRY) return; let l = []; try { l = JSON.parse(fs.readFileSync(LOG, 'utf8')); } catch {} l.unshift({ at: new Date().toISOString(), ...entry }); fs.mkdirSync(path.dirname(LOG), { recursive: true }); fs.writeFileSync(LOG, JSON.stringify(l.slice(0, 200), null, 1)); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function getJson(url) {
   const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept': 'application/json' } });
@@ -216,7 +219,7 @@ async function callLLM(system, user, json = true) {
   const errors = [];
   for (const name of active()) {
     for (let i = 0; i < 2; i++) {
-      try { const out = await PROVIDERS[name].run(system, user, json); if (out && out.trim()) { console.log(`(text by ${name})`); return out; } throw new Error('empty reply'); }
+      try { const out = await PROVIDERS[name].run(system, user, json); if (out && out.trim()) { console.log(`(text by ${name})`); lastProvider = name; return out; } throw new Error('empty reply'); }
       catch (e) {
         errors.push(`${name}: ${e.message}`); console.log(`(${name} failed: ${e.message})`);
         if (e.status === 429 || e.status >= 500) await sleep(8000 * (i + 1)); else break; // bad key / bad model: go to the next provider
@@ -376,6 +379,7 @@ async function publishOne(state) {
       if (!image) { const ill = await makeIllustration(j.image_prompt, slug); if (ill) md = buildMarkdown(j, topic, sources, { ...ill }, date); }
       if (!DRY) { fs.writeFileSync(path.join(ART_DIR, `${slug}.md`), md); state.used.push(topic.title); saveState(state); }
       else console.log(md.slice(0, 1500));
+      logRun({ status: 'published', topic: topic.title, slug, words: res.words, provider: lastProvider, attempts: attempt });
       console.log(`Published: ${slug}`);
       return true;
     }
@@ -383,6 +387,7 @@ async function publishOne(state) {
     feedback = bad.map((r) => `- ${r.name}: ${r.detail || ''}`).join('\n');
     console.log(feedback);
   }
+  logRun({ status: 'held back', topic: topic.title, provider: lastProvider, reason: feedback.split('\n').slice(0, 4).join('; ') });
   state.rejected.push(topic.title); // held back: not published
   if (!DRY) saveState(state);
   console.log(`Held back, not published: ${topic.title}`);

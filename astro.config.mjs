@@ -5,6 +5,6 @@ import { SITE } from './src/site.config.mjs';
 export default defineConfig({
   site: SITE.url,
   trailingSlash: 'always',
-  integrations: [sitemap()],
+  integrations: [sitemap({ filter: (page) => !/\/(admin|search)\//.test(page) })],
   build: { inlineStylesheets: 'always' },
 });

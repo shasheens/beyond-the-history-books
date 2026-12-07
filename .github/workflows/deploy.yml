@@ -12,7 +12,21 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
+  gate:
+    # The site only goes public once a file named .golive exists in the repository.
+    runs-on: ubuntu-latest
+    outputs:
+      live: ${{ steps.check.outputs.live }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - id: check
+        run: |
+          if [ -f .golive ]; then echo "live=true" >> "$GITHUB_OUTPUT"; else echo "live=false" >> "$GITHUB_OUTPUT"; echo "Site is not live yet (no .golive file). Skipping deploy."; fi
   build:
+    needs: gate
+    if: needs.gate.outputs.live == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
