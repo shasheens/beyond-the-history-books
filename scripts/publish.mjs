@@ -349,7 +349,7 @@ async function writeSectioned(topic, existing, feedback) {
   parts.push(intro2); said.push(outline.intro_brief || 'the hook');
   for (const sec of secs) {
     await sleep(Number(process.env.PART_PAUSE_MS || 3000));
-    const txt = clean(await callLLM('You are a careful history writer. Output plain text only.', partPrompt(topic, `the section titled "${sec.heading}"`, sec.brief, kw, [Math.round(210 * expand), Math.round(270 * expand)], said.join('; ')), false));
+    const txt = clean(await callLLM('You are a careful history writer. Output plain text only.', partPrompt(topic, `the section titled "${sec.heading}"`, sec.brief, kw, [Math.round(190 * expand), Math.round(240 * expand)], said.join('; ')), false));
     parts.push(`## ${sec.heading.replace(/^#+\s*/, '')}\n\n${txt}`); said.push(sec.brief);
   }
   if (!secs.some((x) => x.heading.toLowerCase().includes(kw.toLowerCase()))) { const i = parts.findIndex((x, n) => n === 2) ; if (i > 0) parts[i] = parts[i].replace(/^## (.*)$/m, (m, h) => `## ${kw}: ${h}`.slice(0, 80)); }
