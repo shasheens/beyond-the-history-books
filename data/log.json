@@ -1,5 +1,26 @@
 [
  {
+  "at": "2026-12-08T10:15:40.606Z",
+  "status": "held back",
+  "topic": "Dyatlov Pass incident",
+  "provider": "groq",
+  "reason": "The previous attempt broke: No text provider worked: "
+ },
+ {
+  "at": "2026-12-08T10:15:39.466Z",
+  "status": "held back",
+  "topic": "Amelia Earhart",
+  "provider": "groq",
+  "reason": "The previous attempt broke: No text provider worked: groq: Groq API 429"
+ },
+ {
+  "at": "2026-12-08T10:03:11.307Z",
+  "status": "held back",
+  "topic": "Roanoke Colony",
+  "provider": "groq",
+  "reason": "- word count 1000-1800: 1814 words"
+ },
+ {
   "at": "2026-12-07T10:44:33.136Z",
   "status": "held back",
   "topic": "Pripyat",
