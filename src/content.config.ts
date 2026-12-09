@@ -8,7 +8,7 @@ const articles = defineCollection({
     title: z.string(),
     description: z.string(),
     keyword: z.string(),
-    category: z.enum(['people', 'history', 'mysteries', 'legends', 'lost-places']),
+    category: z.enum(['people', 'history', 'mysteries', 'legends', 'lost-places', 'true-crime']),
     tags: z.array(z.string()).default([]),
     pubDate: z.coerce.date(),
     updatedDate: z.coerce.date().optional(),

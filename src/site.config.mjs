@@ -19,5 +19,6 @@ export const CATEGORIES = [
   { slug: 'history', name: 'History', blurb: 'Turning points, empires and the people who shaped them.' },
   { slug: 'mysteries', name: 'Mysteries', blurb: 'Disappearances, riddles and cases that were never closed.' },
   { slug: 'legends', name: 'Legends & Folklore', blurb: 'Myths, monsters and the true stories that sparked them.' },
+  { slug: 'true-crime', name: 'True Crime', blurb: 'Notorious cases from the archives, told factually and with respect for the victims.' },
   { slug: 'lost-places', name: 'Lost Places', blurb: 'Ruins, ghost towns and cities swallowed by time.' },
 ];

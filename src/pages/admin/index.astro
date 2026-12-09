@@ -17,7 +17,7 @@ let seeds = {};
 try { seeds = JSON.parse(fs.readFileSync('data/seeds.json', 'utf8')); } catch {}
 const seedTotal = Object.values(seeds).flat().length;
 const left = Math.max(0, seedTotal - topics.used.length - topics.rejected.length);
-const byCat = Object.fromEntries(['people','history','mysteries','legends','lost-places'].map((c) => [c, all.filter((x) => x.data.category === c).length]));
+const byCat = Object.fromEntries(['people','history','mysteries','legends','lost-places','true-crime'].map((c) => [c, all.filter((x) => x.data.category === c).length]));
 const total = rows.reduce((n, r) => n + r.words, 0);
 const repo = 'https://github.com/shasheens/beyond-the-history-books';
 ---

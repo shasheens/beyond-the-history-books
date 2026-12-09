@@ -12,13 +12,14 @@ const MODEL = process.env.MODEL || 'claude-sonnet-5-5';
 const PER_RUN = Number(process.env.ARTICLES_PER_RUN || 1);
 const DRY = !!process.env.DRY_RUN;
 const UA = 'ArticleBot/1.0 (+https://beyondthehistory.org; contact via site)';
-const CATS = ['people', 'history', 'mysteries', 'legends', 'lost-places'];
+const CATS = ['people', 'history', 'mysteries', 'legends', 'lost-places', 'true-crime'];
 
 // Search ideas that fit the site. One is picked per run, rotating through the year.
 const QUERIES = {
   mysteries: ['unsolved disappearance', 'unexplained shipwreck mystery', 'unsolved murder historic', 'ghost ship abandoned', 'cold case historical mystery', 'missing expedition lost', 'mysterious death historical figure', 'unidentified historical crime'],
   history: ['turning point battle history', 'forgotten historical event', 'ancient civilization collapse', 'historic disaster fire flood', 'medieval history event', 'revolution uprising history', 'historic treaty betrayal', 'espionage World War II operation'],
   people: ['forgotten pioneering woman history', 'explorer expedition survived', 'inventor overlooked history', 'historical figure remarkable life', 'resistance fighter World War II', 'scientist forgotten discovery', 'queen empress historical', 'abolitionist reformer'],
+  'true-crime': ['historic serial killer case','notorious murder trial history','Victorian murder case','unsolved serial murders','infamous criminal history'],
   legends: ['legend folklore historical origin', 'mythical creature folklore origin', 'king arthur legend history', 'curse legend historical', 'lost treasure legend'],
   'lost-places': ['lost city archaeological', 'abandoned ghost town history', 'sunken city', 'ruins ancient abandoned', 'underground city historic'],
 };
@@ -55,7 +56,7 @@ async function loadTopic(title, cat, state) {
 
 async function pickSeedTopic(state, existing) {
   const seeds = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/seeds.json'), 'utf8'));
-  const cats = Object.keys(seeds);
+  const cats = [...Object.keys(seeds), 'true-crime']; // true crime comes round twice as often
   const skip = new Set([...state.used, ...state.rejected].map((x) => x.toLowerCase()));
   const have = new Set(existing.map((e) => (e.keyword || '').toLowerCase()));
   const day = Math.floor(Date.now() / 864e5);
@@ -319,7 +320,7 @@ ${topic.text}
 This part must cover: ${brief}
 ${kind === 'the opening hook' ? `It must include the exact phrase "${keyword}" within the first two sentences.` : ''}
 Length: ${words[0]} to ${words[1]} words. Count them: do not write less than ${words[0]}.
-Style: your own words, vivid but sober British English, short clear sentences (about 14 words on average, none over 25), everyday words. Use only facts from the source, no invented quotes, flag uncertainty. Do not repeat what earlier parts already said: ${doneSoFar || '(this is the first part)'}.
+Style: your own words, factual and never graphic or gory: no detailed descriptions of violence, no glorifying offenders, respect for victims and their families (use their names sparingly, focus on the investigation and history),  vivid but sober British English, short clear sentences (about 14 words on average, none over 25), everyday words. Use only facts from the source, no invented quotes, flag uncertainty. Do not repeat what earlier parts already said: ${doneSoFar || '(this is the first part)'}.
 Output ONLY the paragraphs of this part as plain text. No heading, no title, no bullet points, no markdown, no preamble.`;
 }
 const clean = (t) => t.replace(/^#+\s.*$/gm, '').replace(/^\s*[-*]\s+/gm, '').replace(/\*\*/g, '').trim();

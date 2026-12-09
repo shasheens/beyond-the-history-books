@@ -5,6 +5,7 @@ const PAL: Record<string, [string, string, string]> = {
   history: ['#7a0f1c', '#c8102e', '#f6d7c9'],
   mysteries: ['#141a3a', '#2e3a8c', '#d9defc'],
   legends: ['#0c3b4a', '#13708a', '#cfeef3'],
+  'true-crime': ['#1a0b0d', '#5a1520', '#e8d2d4'],
   'lost-places': ['#1f3b22', '#3f7a3a', '#e0f0d4'],
 };
 
@@ -37,7 +38,7 @@ export function coverSvg(slug: string, category: string): string {
     art += `<rect x="${x0 - 30}" y="${base - 300}" width="${gap * n + 30}" height="34" fill="${deep}"/>`;
     art += `<path d="M${x0 - 40} ${base - 300} L${x0 + (gap * n) / 2 - 15} ${base - 390} L${x0 + gap * n + 10} ${base - 300}Z" fill="${deep}"/>`;
     for (let i = 0; i < n; i++) if (!(i === 2 && r() > 0.5)) art += `<rect x="${x0 + i * gap}" y="${base - 266}" width="34" height="${266 - (r() > 0.8 ? 90 * r() : 0)}" fill="${deep}"/><rect x="${x0 + i * gap + 24}" y="${base - 266}" width="10" height="266" fill="#000" opacity=".25"/>`;
-  } else if (category === 'mysteries') {
+  } else if (category === 'mysteries' || category === 'true-crime') {
     // lone ship or tower on dark water
     const sx = 260 + r() * 300;
     art += `<path d="M${sx} ${base - 40} L${sx + 300} ${base - 40} L${sx + 260} ${base} L${sx + 30} ${base}Z" fill="${deep}"/>`;
