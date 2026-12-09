@@ -178,13 +178,19 @@ async function geminiOnce(model, system, user, json = true) {
   if (!out.trim()) throw new Error('empty reply (finish: ' + j.candidates?.[0]?.finishReason + ')');
   return out;
 }
+let lastGroqAt = 0;
 async function groqOnce(model, system, user, json = true) {
+  // The free tier allows about 8,000 tokens a minute, so space the calls out.
+  const gap = Number(process.env.GROQ_GAP_MS || 40000) - (Date.now() - lastGroqAt);
+  if (gap > 0) await sleep(gap);
+  lastGroqAt = Date.now();
   console.log(`(groq model: ${model})`);
   const body = { model, temperature: 0.7, max_tokens: 7000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
-  if (/gpt-oss/i.test(model)) { body.reasoning_effort = 'low'; body.max_tokens = 9000; } // keep the model from using its budget on thinking
+  if (/gpt-oss/i.test(model)) { body.reasoning_effort = 'low'; body.max_tokens = json ? 9000 : 4500; } // keep the model from using its budget on thinking
   const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST', headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'content-type': 'application/json' }, signal: AbortSignal.timeout(T), body: JSON.stringify(body),
   });
+  lastGroqAt = Date.now();
   if (!r.ok) { const e = httpError('Groq', r); e.daily = /per day|TPD/i.test(await r.clone().text()); throw e; } // a daily limit will not clear in minutes
   const j = await r.json();
   const out = j.choices?.[0]?.message?.content || '';
@@ -314,7 +320,7 @@ function partPrompt(topic, kind, brief, keyword, words, doneSoFar) {
 
 SOURCE TEXT (facts only):
 """
-${topic.text}
+${topic.text.slice(0, 9000)}
 """
 
 This part must cover: ${brief}
