@@ -422,4 +422,4 @@ async function main() {
   console.log(`${done} article(s) published`);
 }
 if (process.argv[1] && /publish\.mjs$/.test(process.argv[1])) main().catch((e) => { console.error(e); process.exit(1); });
-export { buildMarkdown, slugify, extractJson };
+export { buildMarkdown, slugify, extractJson, findImage, makeIllustration, getJson };
