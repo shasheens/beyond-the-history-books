@@ -139,7 +139,7 @@ async function discover(name) {
     const ids = (await r.json()).models.filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name.replace(/^models\//, ''))
       .filter((id) => /^gemini-/.test(id) && !/(image|tts|embed|live|audio|robotics|computer|vision|exp|latest|customtools|thinking)/.test(id));
     const ver = (id) => parseFloat((id.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]);
-    const rank = (id) => (id === 'gemini-2.5-flash' ? 9 : id === 'gemini-2.5-flash-lite' ? 8 : /-flash$/.test(id) ? 3 : /-flash(?!-lite)/.test(id) ? 2 : /-pro$/.test(id) ? 1 : 0); // stable models first: the newest ones are often overloaded
+    const rank = (id) => (/^gemini-3\.5-flash-lite$/.test(id) ? 10 : id === 'gemini-2.5-flash' ? 9 : id === 'gemini-2.5-flash-lite' ? 8 : /-flash$/.test(id) ? 3 : /-flash(?!-lite)/.test(id) ? 2 : /-pro$/.test(id) ? 1 : 0); // stable models first: the newest ones are often overloaded
     ids.sort((a, b) => rank(b) - rank(a) || ver(b) - ver(a) || a.length - b.length);
     pick = ids.slice(0, 3);
     console.log(`(gemini candidates: ${ids.slice(0, 8).join(', ')})`);
@@ -211,7 +211,7 @@ async function anthropicOnce(system, user) {
 const deadModels = new Set();
 async function tryModels(name, models, once, system, user, json) {
   let lastErr;
-  for (const m of models.filter((x) => !deadModels.has(x))) { try { return await once(m, system, user, json); } catch (e) { lastErr = e; if (e.status === 404) deadModels.add(m); console.log(`(${name} ${m} failed: ${e.message})`); if (e.status === 401 || e.status === 403) break; } }
+  for (const m of models.filter((x) => !deadModels.has(x))) { try { return await once(m, system, user, json); } catch (e) { lastErr = e; if (e.status === 404 || e.daily) deadModels.add(m); console.log(`(${name} ${m} failed: ${e.message})`); if (e.status === 401 || e.status === 403) break; } }
   throw lastErr;
 }
 const PROVIDERS = {
@@ -418,7 +418,7 @@ async function main() {
   if (!active().length) { console.log('No AI key set (GEMINI_API_KEY, GROQ_API_KEY or ANTHROPIC_API_KEY). Nothing to do.'); return; }
   const state = loadState();
   let done = 0, tries = 0;
-  while (done < PER_RUN && tries < PER_RUN + 2) { tries++; if (await publishOne(state)) done++; }
+  while (done < PER_RUN && tries < PER_RUN + 2) { if (active().every((n) => down.has(n))) { console.log('All text services are used up for now. Stopping; the next run will try again.'); break; } tries++; if (await publishOne(state)) done++; }
   console.log(`${done} article(s) published`);
 }
 if (process.argv[1] && /publish\.mjs$/.test(process.argv[1])) main().catch((e) => { console.error(e); process.exit(1); });
