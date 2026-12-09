@@ -5,6 +5,12 @@ keyword: "Herculaneum"
 category: lost-places
 tags: ["Roman Empire", "Vesuvius", "archaeology", "Italy", "ancient ruins"]
 pubDate: 2026-12-09
+image:
+  src: "https://commons.wikimedia.org/wiki/Special:FilePath/Antigua_ciudad_de_Herculano%2C_Italia%2C_2023-03-27%2C_DD_135-138_PAN.jpg?width=1200"
+  alt: "Herculaneum: lead image"
+  credit: "Diego Delso"
+  creditUrl: "https://commons.wikimedia.org/wiki/File:Antigua_ciudad_de_Herculano,_Italia,_2023-03-27,_DD_135-138_PAN.jpg"
+  license: "CC BY-SA 4.0"
 sources:
   - title: "Herculaneum – Wikipedia"
     url: "https://en.wikipedia.org/wiki/Herculaneum"

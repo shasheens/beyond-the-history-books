@@ -5,6 +5,12 @@ keyword: "King Arthur"
 category: legends
 tags: ["Arthurian legend", "Britain", "medieval history", "Glastonbury", "folklore"]
 pubDate: 2026-12-09
+image:
+  src: "https://commons.wikimedia.org/wiki/Special:FilePath/Arth_tapestry2.jpg?width=1200"
+  alt: "King Arthur: lead image"
+  credit: "Unknown authorUnknown author"
+  creditUrl: "https://commons.wikimedia.org/wiki/File:Arth_tapestry2.jpg"
+  license: "Public domain"
 sources:
   - title: "King Arthur – Wikipedia"
     url: "https://en.wikipedia.org/wiki/King_Arthur"

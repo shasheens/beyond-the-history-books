@@ -5,6 +5,12 @@ keyword: "Burke and Hare"
 category: true-crime
 tags: ["Edinburgh", "19th century", "anatomy", "murder trial", "Scotland"]
 pubDate: 2026-12-09
+image:
+  src: "https://commons.wikimedia.org/wiki/Special:FilePath/William_Burke.jpg?width=1200"
+  alt: "Burke and Hare: lead image"
+  credit: "George Andrew Lutenor; a portrait painter who was also one of the jurors at Will"
+  creditUrl: "https://commons.wikimedia.org/wiki/File:William_Burke.jpg"
+  license: "Public domain"
 sources:
   - title: "William Burke and William Hare – Wikipedia"
     url: "https://en.wikipedia.org/wiki/Burke_and_Hare_murders"

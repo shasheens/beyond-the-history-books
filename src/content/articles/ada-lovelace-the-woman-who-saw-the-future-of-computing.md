@@ -5,6 +5,12 @@ keyword: "Ada Lovelace"
 category: people
 tags: ["mathematics", "computing", "Victorian era", "Charles Babbage", "women in science"]
 pubDate: 2026-12-09
+image:
+  src: "https://commons.wikimedia.org/wiki/Special:FilePath/Ada_Lovelace_daguerreotype_by_Antoine_Claudet_1843_-_cropped.png?width=1200"
+  alt: "Ada Lovelace: lead image"
+  credit: "Antoine Claudet"
+  creditUrl: "https://commons.wikimedia.org/wiki/File:Ada_Lovelace_daguerreotype_by_Antoine_Claudet_1843_-_cropped.png"
+  license: "Public domain"
 sources:
   - title: "Ada Lovelace – Wikipedia"
     url: "https://en.wikipedia.org/wiki/Ada_Lovelace"
