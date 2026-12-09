@@ -5,6 +5,12 @@ keyword: "Princes in the Tower"
 category: mysteries
 tags: ["Tower of London", "Richard III", "Wars of the Roses", "Tudors", "England"]
 pubDate: 2026-12-05
+image:
+  src: "https://commons.wikimedia.org/wiki/Special:FilePath/The_Princes_in_the_Tower_by_John_Everett_Millais_(1878).png?width=1200"
+  alt: "Princes in the Tower: lead image"
+  credit: "John Everett Millais"
+  creditUrl: "https://commons.wikimedia.org/wiki/File:The_Princes_in_the_Tower_by_John_Everett_Millais_(1878).png"
+  license: "Public domain"
 sources:
   - title: "Princes in the Tower – Wikipedia"
     url: "https://en.wikipedia.org/wiki/Princes_in_the_Tower"

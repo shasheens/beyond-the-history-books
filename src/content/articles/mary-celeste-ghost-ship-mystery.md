@@ -5,6 +5,12 @@ keyword: "Mary Celeste"
 category: mysteries
 tags: ["ghost ships", "shipwrecks", "19th century", "Atlantic"]
 pubDate: 2026-12-06
+image:
+  src: "https://commons.wikimedia.org/wiki/Special:FilePath/Mary_Celeste_as_Amazon_in_1861_(cropped).jpg?width=1200"
+  alt: "Mary Celeste: lead image"
+  credit: "Unconfirmed, possibly Honore Pellegrin (1800–c.1870). This speculative attributi"
+  creditUrl: "https://commons.wikimedia.org/wiki/File:Mary_Celeste_as_Amazon_in_1861_(cropped).jpg"
+  license: "Public domain"
 sources:
   - title: "Mary Celeste – Wikipedia"
     url: "https://en.wikipedia.org/wiki/Mary_Celeste"
