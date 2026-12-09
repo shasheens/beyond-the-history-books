@@ -1,13 +1,13 @@
 // Main settings for the website. Change these and the whole site updates.
 export const SITE = {
-  name: 'Beyond the History Books',
+  name: 'Beyond the History',
   tagline: 'Real stories. Remarkable people. Lasting history.',
   description:
-    'Beyond the History Books tells true stories of remarkable people, turning points and unsolved mysteries from history, researched and sourced.',
-  url: process.env.SITE_URL || 'https://beyondthehistorybooks.com',
+    'Beyond the History tells true stories of remarkable people, turning points and unsolved mysteries from history, researched and sourced.',
+  url: process.env.SITE_URL || 'https://beyondthehistory.org',
   locale: 'en-GB',
-  author: 'Beyond the History Books Editorial',
-  contactEmail: 'hello@beyondthehistorybooks.com',
+  author: 'Beyond the History Editorial',
+  contactEmail: 'hello@beyondthehistory.org',
   facebook: '',
   // Paste your Google AdSense publisher id here once approved, e.g. 'ca-pub-1234567890'.
   adsenseClient: '',

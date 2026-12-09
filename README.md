@@ -1,4 +1,4 @@
-# Beyond the History Books
+# Beyond the History
 
 An English-language website of true history, remarkable-people and mystery stories.
 

@@ -11,7 +11,7 @@ const STATE = path.join(ROOT, 'data/topics.json');
 const MODEL = process.env.MODEL || 'claude-sonnet-5-5';
 const PER_RUN = Number(process.env.ARTICLES_PER_RUN || 1);
 const DRY = !!process.env.DRY_RUN;
-const UA = 'ArticleBot/1.0 (+https://beyondthehistorybooks.com; contact via site)';
+const UA = 'ArticleBot/1.0 (+https://beyondthehistory.org; contact via site)';
 const CATS = ['people', 'history', 'mysteries', 'legends', 'lost-places'];
 
 // Search ideas that fit the site. One is picked per run, rotating through the year.
