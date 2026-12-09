@@ -87,9 +87,14 @@ export function runGate(md, ctx = {}) {
 
 if (process.argv[1] && process.argv[1].endsWith('seo-gate.mjs') && process.argv[2]) {
   const files = process.argv.slice(2);
-  const existing = [];
-  for (const f of files) {
+  const all = files.map((f) => {
     const md = fs.readFileSync(f, 'utf8');
+    const kw = (md.match(/^keyword: "?(.*?)"?$/m) || [])[1] || '';
+    return { f, md, id: f.replace(/^.*\//, '').replace(/\.md$/, ''), keyword: kw, title: (md.match(/^title: "?(.*?)"?$/m) || [])[1] || '' };
+  });
+  for (const a of all) {
+    const f = a.f, md = a.md;
+    const existing = all.filter((x) => x !== a);
     const r = runGate(md, { existing });
     console.log(`\n${f}: ${r.pass ? 'PASS' : 'FAIL'}`);
     for (const c of r.results) console.log(`  ${c.ok ? 'ok  ' : 'FAIL'} ${c.name}${c.detail ? ' — ' + c.detail : ''}`);

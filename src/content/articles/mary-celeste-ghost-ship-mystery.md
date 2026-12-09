@@ -87,3 +87,7 @@ The *Mary Celeste* sailed on under new owners for another twelve years. Her repu
 ## Why the Mary Celeste still fascinates us
 
 Ships were lost at sea all the time in the nineteenth century. What makes the *Mary Celeste* different is that the ship survived and the people did not. Everything needed to answer the question was right there on deck, except the witnesses. A century and a half later, it remains one of the most famous unsolved mysteries of the sea. It reminds us how quickly an ordinary voyage could turn into a story without an ending.
+
+## Keep reading
+
+Another story of a vanished crew and a sealed fate is [Herculaneum](/articles/herculaneum-the-roman-town-buried-by-vesuvius/), and a famous unsolved puzzle from British history is [the Princes in the Tower](/articles/princes-in-the-tower-mystery/).

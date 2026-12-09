@@ -75,3 +75,7 @@ Near the site of the bakery stands the Monument to the Great Fire of London, des
 
 Few events in English history are so well documented. Pepys, the diarist John Evelyn, official letters and the later Rebuilding Acts give historians an unusually detailed picture of those four days, which is why the Great Fire of London is still studied in schools and museums around the world. 
 The Great Fire of London destroyed a medieval city. In its place grew the brick-and-stone London of Wren's churches, wider streets and early firefighting. Today, more than 350 years later, it remains a vivid reminder of how quickly a single spark could change a nation's history.
+
+## Keep reading
+
+To see how another ancient town was lost in a day, read about [Herculaneum](/articles/herculaneum-the-roman-town-buried-by-vesuvius/), or meet [Ada Lovelace](/articles/ada-lovelace-the-woman-who-saw-the-future-of-computing/), who wrote about the future of computing in Victorian England.

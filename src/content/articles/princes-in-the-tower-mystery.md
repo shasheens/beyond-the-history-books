@@ -77,3 +77,7 @@ In recent years researchers, including the team behind the Missing Princes Proje
 ## Why the mystery endures
 
 The Princes in the Tower case has everything that keeps a mystery alive: royal power, a ruthless uncle, rival dynasties writing their own versions of events, and physical remains that have never been scientifically tested. Until those bones are examined with modern methods, or a new document emerges from an archive, the question of what happened to Edward V and his brother will remain open. Each generation will keep weighing the evidence for itself.
+
+## Keep reading
+
+For a darker tale from the same long history, read about [Burke and Hare](/articles/burke-and-hare-edinburgh-murders/), or follow the legends that grew up around [King Arthur](/articles/king-arthur-the-real-history-behind-the-legend/).
