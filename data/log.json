@@ -1,5 +1,26 @@
 [
  {
+  "at": "2026-12-09T15:17:22.971Z",
+  "status": "held back",
+  "topic": "Burke and Hare murders",
+  "provider": "groq",
+  "reason": "The previous attempt broke: No text provider worked: "
+ },
+ {
+  "at": "2026-12-09T15:17:19.868Z",
+  "status": "held back",
+  "topic": "Burke and Hare murders",
+  "provider": "groq",
+  "reason": "The previous attempt broke: No text provider worked: "
+ },
+ {
+  "at": "2026-12-09T15:17:15.938Z",
+  "status": "held back",
+  "topic": "H. H. Holmes",
+  "provider": "groq",
+  "reason": "The previous attempt broke: No text provider worked: "
+ },
+ {
   "at": "2026-12-08T10:21:57.398Z",
   "status": "held back",
   "topic": "Flight 19",
