@@ -8,7 +8,7 @@ pubDate: 2026-12-04
 image:
   src: "https://commons.wikimedia.org/wiki/Special:FilePath/Great_Fire_London.jpg?width=1200"
   alt: "Great Fire of London: lead image"
-  credit: "Unknown artistUnknown artist"
+  credit: "Unknown artist (Wikimedia Commons)"
   creditUrl: "https://commons.wikimedia.org/wiki/File:Great_Fire_London.jpg"
   license: "Public domain"
 sources:
