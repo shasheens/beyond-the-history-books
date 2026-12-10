@@ -1,5 +1,14 @@
 {
- "used": [],
+ "used": [
+  "Burke and Hare murders",
+  "Burke and Hare",
+  "Herculaneum",
+  "King Arthur",
+  "Ada Lovelace",
+  "Mary Celeste",
+  "Princes in the Tower",
+  "Great Fire of London"
+ ],
  "rejected": [
   "Machu Picchu",
   "Herculaneum",
@@ -12,13 +21,6 @@
   "Dyatlov Pass incident",
   "Jack the Ripper",
   "D. B. Cooper",
-  "Flight 19",
-  "H. H. Holmes",
-  "Burke and Hare murders",
-  "Burke and Hare murders",
-  "Burke and Hare murders",
-  "Burke and Hare murders",
-  "Burke and Hare murders",
-  "Burke and Hare murders"
+  "Flight 19"
  ]
 }
