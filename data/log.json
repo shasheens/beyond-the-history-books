@@ -1,5 +1,14 @@
 [
  {
+  "at": "2026-12-19T09:45:52.653Z",
+  "status": "published",
+  "topic": "Marie Curie",
+  "slug": "the-remarkable-scientific-journey-of-marie-curie",
+  "words": 1333,
+  "provider": "gemini",
+  "attempts": 1
+ },
+ {
   "at": "2026-12-17T10:07:20.248Z",
   "status": "published",
   "topic": "Voynich manuscript",
