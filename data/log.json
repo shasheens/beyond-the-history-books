@@ -1,5 +1,14 @@
 [
  {
+  "at": "2026-12-27T09:56:34.689Z",
+  "status": "published",
+  "topic": "Robin Hood",
+  "slug": "robin-hood-from-medieval-ballads-to-modern-legend",
+  "words": 1677,
+  "provider": "groq",
+  "attempts": 2
+ },
+ {
   "at": "2026-12-19T09:45:52.653Z",
   "status": "published",
   "topic": "Marie Curie",
