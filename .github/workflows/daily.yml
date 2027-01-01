@@ -17,7 +17,7 @@ concurrency:
 jobs:
   write:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     outputs:
       changed: ${{ steps.commit.outputs.changed }}
     env:

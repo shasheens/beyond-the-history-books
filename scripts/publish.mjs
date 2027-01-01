@@ -139,7 +139,7 @@ async function discover(name) {
     const ids = (await r.json()).models.filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name.replace(/^models\//, ''))
       .filter((id) => /^gemini-/.test(id) && !/(image|tts|embed|live|audio|robotics|computer|vision|exp|latest|customtools|thinking)/.test(id));
     const ver = (id) => parseFloat((id.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]);
-    const rank = (id) => (/^gemini-3\.5-flash-lite$/.test(id) ? 10 : id === 'gemini-2.5-flash' ? 9 : id === 'gemini-2.5-flash-lite' ? 8 : /-flash$/.test(id) ? 3 : /-flash(?!-lite)/.test(id) ? 2 : /-pro$/.test(id) ? 1 : 0); // stable models first: the newest ones are often overloaded
+    const rank = (id) => (/^gemini-3\.5-flash-lite$/.test(id) ? 10 : /^gemini-2\.5-/.test(id) ? -1 : /-flash$/.test(id) ? 3 : /-flash(?!-lite)/.test(id) ? 2 : /-pro$/.test(id) ? 1 : 0); // stable models first: the newest ones are often overloaded
     ids.sort((a, b) => rank(b) - rank(a) || ver(b) - ver(a) || a.length - b.length);
     pick = ids.slice(0, 3);
     console.log(`(gemini candidates: ${ids.slice(0, 8).join(', ')})`);
@@ -233,6 +233,7 @@ async function callLLM(system, user, json = true) {
         errors.push(`${name}: ${e.message}`); console.log(`(${name} failed: ${e.message})`);
         // Groq limits tokens per minute: wait as long as it asks, then try again. Anything else: give up on this service for this run.
         if (e.status === 429 && name === 'groq' && !e.daily && i < 4) { const wait = Math.min(65, Math.max(15, e.retryAfter || 20)); console.log(`(waiting ${wait}s)`); await sleep(wait * 1000); continue; }
+        if (e.status === 413) { e.tooLarge = true; throw e; } // only this request is too big: let the caller split it
         down.add(name); break;
       }
     }
@@ -242,11 +243,42 @@ async function callLLM(system, user, json = true) {
 
 // ---- Fact check: a second pass that looks for claims the source does not support. ----
 async function unsupportedClaims(body, sourceText) {
-  const raw = await callLLM(
-    'You are a strict fact-checker. Output only JSON.',
-    `SOURCE TEXT:\n"""\n${sourceText}\n"""\n\nARTICLE:\n"""\n${body}\n"""\n\nList every specific claim in the ARTICLE (a date, number, name, quotation, place or event) that is NOT supported by the SOURCE TEXT or that contradicts it. General connecting prose is fine. JSON shape: {"unsupported":["short description of claim", ...]}`,
-  );
-  try { return extractJson(raw).unsupported || []; } catch { return ['fact-check reply could not be read']; }
+  let raw;
+  try {
+    raw = await callLLM(
+      'You are a strict fact-checker. Output only JSON.',
+      `SOURCE TEXT:\n"""\n${sourceText}\n"""\n\nARTICLE:\n"""\n${body}\n"""\n\nList every specific claim in the ARTICLE (a date, number, name, quotation, place or event) that is NOT supported by the SOURCE TEXT or that contradicts it. General connecting prose is fine. JSON shape: {"unsupported":["short description of claim", ...]}`,
+    );
+  } catch (e) {
+    // Too long for the free tier in one request: check the two halves of the article separately, each against the full source.
+    const paras = body.split(/\n\s*\n/);
+    if (!e.tooLarge || paras.length < 4) throw e;
+    const mid = Math.ceil(paras.length / 2);
+    return [...(await unsupportedClaims(paras.slice(0, mid).join('\n\n'), sourceText)), ...(await unsupportedClaims(paras.slice(mid).join('\n\n'), sourceText))];
+  }
+  try { return extractJson(raw).unsupported || []; } catch { return ['fact-check reply could not be read', 'treat as failed']; }
+}
+
+// ---- Title and description length: models count characters badly, so fix these here instead of rewriting the whole article. ----
+const titleOk = (t, kw) => t.length >= 40 && t.length <= 65 && t.toLowerCase().includes(kw.toLowerCase());
+const descOk = (d) => d.length >= 130 && d.length <= 160;
+function trimDescription(d) {
+  if (d.length <= 160) return d;
+  const sentence = d.slice(0, 160).match(/^[\s\S]*[.!?](?=\s|$)/)?.[0].trim();
+  if (sentence && descOk(sentence)) return sentence;
+  return d.slice(0, 158).replace(/\s+\S*$/, '').replace(/(\s+(and|or|but|the|a|an|of|in|on|at|to|for|with|by|from|as|that|which|who))+$/i, '').replace(/[\s,;:–—-]+$/, '') + '…';
+}
+async function fitMeta(j, kw) {
+  j.title = String(j.title || '').trim(); j.description = String(j.description || '').trim();
+  if (titleOk(j.title, kw) && descOk(j.description)) return j;
+  try {
+    const o = extractJson(await callLLM('You are a careful headline editor. Output only JSON.', `Title: ${j.title}\nDescription: ${j.description}\n\nRewrite both using only the facts above. Give 4 different titles of 7 to 9 words (45 to 62 characters), each containing the exact phrase "${kw}". Give 4 different descriptions of 22 to 25 words (135 to 155 characters), each one complete sentence or two. JSON shape: {"titles":["","","",""],"descriptions":["","","",""]}`));
+    const strs = (x) => (Array.isArray(x) ? x : []).map((v) => String(v).trim());
+    if (!titleOk(j.title, kw)) j.title = strs(o.titles).find((t) => titleOk(t, kw)) || j.title;
+    if (!descOk(j.description)) j.description = strs(o.descriptions).find(descOk) || j.description;
+  } catch (e) { console.log(`(title/description fix skipped: ${e.message})`); }
+  j.description = trimDescription(j.description);
+  return j;
 }
 
 // ---- Image: a real Wikimedia photo when licence allows; otherwise an AI illustration from Cloudflare. ----
@@ -389,6 +421,7 @@ async function publishOne(state) {
     let j;
     try { j = process.env.WRITE_MODE === 'single' ? extractJson(await callLLM(SYSTEM, userPrompt(topic, existing, feedback))) : await writeSectioned(topic, existing, feedback); }
     catch (e) { feedback = 'The previous attempt broke: ' + e.message; console.log(`(writing failed: ${e.message})`); continue; }
+    await fitMeta(j, j.keyword || kwFor(topic));
     let md = buildMarkdown(j, topic, sources, image, date);
     const res = runGate(md, { sourceText: topic.text, existing });
     console.log(`Attempt ${attempt}: ${res.pass ? 'PASS' : 'FAIL'} (${res.words} words)`);
@@ -414,11 +447,16 @@ async function publishOne(state) {
   return false;
 }
 
+// Stop starting new work after this long, so the run ends cleanly and its notes are saved (the workflow limit is 60 minutes).
+const STARTED = Date.now();
+const BUDGET_MS = Number(process.env.BUDGET_MIN || 32) * 60000;
+const outOfTime = () => Date.now() - STARTED > BUDGET_MS;
+
 async function main() {
   if (!active().length) { console.log('No AI key set (GEMINI_API_KEY, GROQ_API_KEY or ANTHROPIC_API_KEY). Nothing to do.'); return; }
   const state = loadState();
   let done = 0, tries = 0;
-  while (done < PER_RUN && tries < PER_RUN + 2) { if (active().every((n) => down.has(n))) { console.log('All text services are used up for now. Stopping; the next run will try again.'); break; } tries++; if (await publishOne(state)) done++; }
+  while (done < PER_RUN && tries < PER_RUN + 2) { if (active().every((n) => down.has(n))) { console.log('All text services are used up for now. Stopping; the next run will try again.'); break; } if (tries && outOfTime()) { console.log('Out of time for another topic today.'); break; } tries++; if (await publishOne(state)) done++; }
   console.log(`${done} article(s) published`);
 }
 if (process.argv[1] && /publish\.mjs$/.test(process.argv[1])) main().catch((e) => { console.error(e); process.exit(1); });
